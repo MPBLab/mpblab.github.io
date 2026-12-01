@@ -166,7 +166,7 @@ a:hover { text-decoration: underline; text-underline-offset: 0.18em; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1.5rem; }
 .card { background: var(--white); border: 1px solid var(--rule); border-top: 3px solid var(--blue); display: flex; flex-direction: column; }
 .card.field--biology { border-top-color: var(--green); }
-.card__figure { display: flex; align-items: center; justify-content: center; height: 12.5rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--rule); background: #fbfcfd; }
+.card__figure { display: block; aspect-ratio: 16 / 10; overflow: hidden; background: var(--navy); }
 .card__body { padding: 1.1rem 1.25rem 1.4rem; }
 .card__figure .figure-svg { max-height: 100%; width: auto; max-width: 100%; }
 .card__title { font-size: 1.25rem; margin-bottom: 0.4rem; }
@@ -437,7 +437,7 @@ a:hover { text-decoration: underline; text-underline-offset: 0.18em; }
 .field--physics { --accent: var(--blue); }
 .field--biology { --accent: var(--green); }
 .card.field--other { border-top-color: #0e7490; }
-.card__figure img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.card__figure img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .fig__img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 6px; }
 
 

@@ -7,7 +7,6 @@
  *   mathematical-biology      an SIR epidemic spreading through moving individuals
  *   relativistic-astrophysics test particles on precessing orbits around a compact star
  *   control-systems           trajectories driven to a stable equilibrium (damped system, Lyapunov level sets)
- *   fluid-dynamics            tracer particles in potential flow past a cylinder
  *
  * Animations run only while visible and stop for visitors who prefer reduced motion.
  */
@@ -223,49 +222,9 @@
     };
   }
 
-  /* ---------- 6. Potential flow past a cylinder ---------- */
-  function fluid() {
-    var P = [], n = 150, a = 0.22;
-    function vel(x, y) {
-      var r2 = x * x + y * y, ux, uy;
-      if (r2 < a * a) return [0, 0];
-      var c2 = (x * x - y * y) / (r2 * r2), s2 = 2 * x * y / (r2 * r2);
-      ux = 1 - a * a * c2; uy = -a * a * s2;
-      return [ux, uy];
-    }
-    function spawn(anyX) {
-      var y = (Math.random() - 0.5) * 1.1;
-      return { x: anyX ? -1.4 + Math.random() * 2.8 : -1.4 - Math.random() * 0.3, y: y, pts: [] };
-    }
-    for (var i = 0; i < n; i++) P.push(spawn(true));
-    return {
-      step: function (dt) {
-        P.forEach(function (p, i) {
-          var v = vel(p.x, p.y);
-          p.x += v[0] * dt * 0.42; p.y += v[1] * dt * 0.42;
-          p.pts.push([p.x, p.y]); if (p.pts.length > 34) p.pts.shift();
-          if (p.x > 1.45 || p.x * p.x + p.y * p.y < a * a * 0.98) P[i] = spawn(false);
-        });
-      },
-      draw: function (c, w, h) {
-        var S = w / 2.8, cx = w / 2, cy = h / 2;
-        P.forEach(function (p) {
-          if (p.pts.length < 2) return;
-          var v = vel(p.x, p.y), sp = Math.min(1, Math.hypot(v[0], v[1]) / 2);
-          c.beginPath();
-          c.moveTo(cx + S * p.pts[0][0], cy + S * p.pts[0][1]);
-          for (var i = 1; i < p.pts.length; i++) c.lineTo(cx + S * p.pts[i][0], cy + S * p.pts[i][1]);
-          c.strokeStyle = rgba(sp > 0.62 ? "#ffffff" : "#a9c1ff", 0.35 + 0.5 * sp); c.lineWidth = 1.4; c.stroke();
-        });
-        c.beginPath(); c.arc(cx, cy, S * a, 0, 6.283);
-        c.fillStyle = "#1d3463"; c.fill(); c.strokeStyle = rgba("#a9c1ff", 0.8); c.lineWidth = 1.5; c.stroke();
-      }
-    };
-  }
-
   var MAKERS = {
     "plasma-waves": plasma, "evolution-equations": evolution, "mathematical-biology": biology,
-    "relativistic-astrophysics": astro, "control-systems": control, "fluid-dynamics": fluid
+    "relativistic-astrophysics": astro, "control-systems": control
   };
 
   var scenes = [];

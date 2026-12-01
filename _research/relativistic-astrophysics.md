@@ -47,6 +47,6 @@ $$
 $$
 
 <figure class="fig">
-  <img class="fig__img" src="{{ '/assets/img/pubs/topic-relativistic-astrophysics.webp' | relative_url }}" alt="Embedding diagram of curved space around a compact star" width="800" height="500">
-  <figcaption><span class="fig__num">Figure 1.</span> Embedding diagram of the curved space outside a static compact star: the closer to the star, the stronger the curvature.</figcaption>
+  <img class="fig__img" src="{{ '/assets/img/pubs/topic-relativistic-astrophysics.webp' | relative_url }}" alt="A compact star bending the light of background stars and a coordinate grid into an Einstein ring" width="800" height="500">
+  <figcaption><span class="fig__num">Figure 1.</span> Light bending around a compact star. Light from background stars and a straight coordinate grid is deflected by the star’s gravity (point-lens approximation), so the grid appears warped and an Einstein ring forms around the star.</figcaption>
 </figure>
