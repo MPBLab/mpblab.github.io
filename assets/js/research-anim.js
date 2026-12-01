@@ -8,8 +8,8 @@
  *   relativistic-astrophysics an accretion disc around a compact star, with Doppler brightening and a lensed far side
  *   control-systems           a deep neural network: signals flowing from the inputs through hidden layers to the outputs
  *
- * Colours follow the site's "Bore" palette. Each animation rests on a still frame and plays
- * only while the mouse is over its card or a finger is held on it.
+ * Colours follow the site's "Bore" palette. Animations play while on screen, pause while the
+ * page is scrolled, and show a still frame for visitors who prefer reduced motion.
  */
 (function () {
   "use strict";
@@ -134,7 +134,7 @@
   function evolution() {
     // 3D surface plot of the travelling cnoidal wave u(x, t) = cn^2(2K(m)(x - ct) | m) over x and t,
     // while the modulus m slowly sweeps from 0 to 1 and back.
-    var T = 0, Tcycle = 16, nx = 66, ny = 28, colCache = {};
+    var T = 0, Tcycle = 16, nx = 54, ny = 24, colCache = {};
     function mOf(tt) {
       var q = 0.5 - 0.5 * Math.cos(2 * Math.PI * tt / Tcycle);
       return q < 0.8 ? 0.95 * q / 0.8 : 1 - 0.05 * Math.pow(10, -5 * (q - 0.8) / 0.2);
@@ -156,6 +156,7 @@
     return {
       step: function (dt) { T += dt; },
       draw: function (c, w, h) {
+        nx = w < 520 ? 40 : 54; ny = w < 520 ? 18 : 24;          // lighter mesh on phones
         var f = fs(w), m = mOf(T), K = ellK(m), az = 0.5 + 0.12 * Math.sin(T * 0.25), el = 0.62;
         var ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el);
         var sc = Math.min(w * 0.62, h * 1.05), ox = w * 0.5, oy = h * 0.66;
@@ -295,9 +296,9 @@
   function astro() {
     // Two compact stars (drawn as cut-aways: core and shell, as in gravastar-like models) inspiral.
     // Each is stretched towards its companion by the tidal field; the stretch grows as (R/d)^3,
-    // set by the tidal Love number. Gravitational waves leave as a two-armed spiral, and the
-    // chirp (rising frequency and amplitude) is drawn along the bottom.
-    var t = 0, tc = 11, d0 = 1, hist = [], buf = null, img = null, gw = 0, gh = 0, flash = 0;
+    // set by the tidal Love number. The gravitational-wave chirp (rising frequency and
+    // amplitude) is drawn along the bottom.
+    var t = 0, tc = 11, d0 = 1, hist = [], flash = 0;
     function sep(tt) { return d0 * Math.pow(Math.max(1e-4, 1 - tt / tc), 0.25); }
     var phase = 0, ph = [];
     return {
@@ -309,24 +310,6 @@
       },
       draw: function (c, w, h) {
         var f = fs(w), cx = w / 2, cy = h * 0.46, S = Math.min(w, h) * 0.3, d = sep(t);
-        // gravitational-wave field: h ~ cos(2(theta - phase(t - r/c))), stored phase history
-        var W = Math.max(70, Math.round(w / 4)), H = Math.max(44, Math.round(h / 4));
-        if (W !== gw || H !== gh) { gw = W; gh = H; buf = document.createElement("canvas"); buf.width = W; buf.height = H; img = buf.getContext("2d").createImageData(W, H); }
-        var dd = img.data, csp = 0.9, lastI = ph.length - 1;
-        for (var py = 0; py < H; py++) for (var px = 0; px < W; px++) {
-          var X = (px / W * w - cx) / S, Y = (py / H * h - cy) / S, r = Math.hypot(X, Y), o = 4 * (py * W + px);
-          var tr = t - r / csp, val = 0;
-          if (ph.length && tr > ph[0][0]) {
-            var lo = 0, hi = lastI;
-            while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (ph[mid][0] < tr) lo = mid; else hi = mid; }
-            var P = ph[lo], A = Math.pow(d0 / P[2], 1.0) / (0.6 + r) * Math.min(1, r / 0.45);
-            val = A * Math.cos(2 * (Math.atan2(Y, X) - P[1]));
-          }
-          var v = Math.max(-1, Math.min(1, val * 0.9)), vp = Math.max(0, v), vn = Math.max(0, -v);
-          dd[o] = 18 + 40 * vp + 10 * vn; dd[o + 1] = 40 + 150 * vp + 50 * vn; dd[o + 2] = 48 + 120 * vp + 120 * vn; dd[o + 3] = 255;
-        }
-        buf.getContext("2d").putImageData(img, 0, 0);
-        c.imageSmoothingEnabled = true; c.drawImage(buf, 0, 0, w, h);
         // the two stars
         var a = phase, R = S * 0.19, eps = Math.min(0.5, 0.09 * Math.pow(d0 / d, 2.4));
         [0, Math.PI].forEach(function (off, i) {
@@ -441,7 +424,7 @@
   document.querySelectorAll("canvas[data-anim]").forEach(function (cv) {
     var make = MAKERS[cv.getAttribute("data-anim")];
     if (!make || !cv.getContext) return;
-    scenes.push({ cv: cv, ctx: cv.getContext("2d"), sim: make(), active: false, w: 0, h: 0 });
+    scenes.push({ cv: cv, ctx: cv.getContext("2d"), sim: make(), visible: false, w: 0, h: 0 });
   });
   if (!scenes.length) return;
 
@@ -468,47 +451,40 @@
     paint(s);
   });
 
-  // Each animation plays only while the mouse is over its card, or a finger is held on it;
-  // otherwise it rests on a still frame. Only one runs at a time, so scrolling stays smooth.
+  // Animations play on their own while on screen. To keep scrolling smooth:
+  //  - nothing is drawn while the page is being scrolled (resumes ~0.15 s after it stops);
+  //  - at most one canvas is drawn per screen refresh, so a frame never carries several scenes;
+  //  - each scene aims for 30 fps, and a scene that is slow to draw on this device is drawn less often.
   if (!reduce) {
-    var last = null, lastDraw = 0, running = false, scrolling = false, scrollTimer = null;
-    function loop(ts) {
-      var any = scenes.some(function (s) { return s.active; });
-      if (!any) { running = false; last = null; return; }
-      requestAnimationFrame(loop);
-      if (document.hidden || scrolling || ts - lastDraw < 32) return;
-      var dt = last === null ? 0 : Math.min(0.05, (ts - last) / 1000); last = ts; lastDraw = ts;
-      scenes.forEach(function (s) { if (s.active) { s.sim.step(dt); paint(s); } });
-    }
-    function setActive(s, on) {
-      if (on) scenes.forEach(function (o) { o.active = o === s; }); else s.active = false;
-      scenes.forEach(function (o) { if (o.host) o.host.classList.toggle("is-playing", o.active); });
-      if (on && !running) { running = true; last = null; requestAnimationFrame(loop); }
-    }
+    if ("IntersectionObserver" in window) {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) { scenes.forEach(function (s) { if (s.cv === e.target) { s.visible = e.isIntersecting; s.lastPaint = 0; } }); });
+      }, { rootMargin: "0px", threshold: 0.1 });
+      scenes.forEach(function (s) { io.observe(s.cv); });
+    } else { scenes.forEach(function (s) { s.visible = true; }); }
+    var scrolling = false, scrollTimer = null;
     window.addEventListener("scroll", function () {
       scrolling = true; clearTimeout(scrollTimer);
-      scrollTimer = setTimeout(function () { scrolling = false; last = null; }, 180);
+      scrollTimer = setTimeout(function () { scrolling = false; scenes.forEach(function (s) { s.lastPaint = 0; }); }, 150);
     }, { passive: true });
-    scenes.forEach(function (s) {
-      var box = s.cv.closest(".card, .field-tile, .fig, .pub-card") || s.cv.parentElement;
-      box.classList.add("anim-host");
-      var stage = s.cv.parentElement, hint = document.createElement("span");
-      hint.className = "anim-hint"; hint.setAttribute("aria-hidden", "true");
-      hint.innerHTML = '<svg viewBox="0 0 12 12" width="11" height="11"><path d="M3 1.5v9l7.5-4.5z" fill="currentColor"/></svg>' +
-        (window.matchMedia("(hover: none)").matches ? "Hold to play" : "Hover to play");
-      stage.classList.add("anim-stage"); stage.appendChild(hint); s.host = box;
-      if (window.PointerEvent) {                         // mouse or pen only; touch is handled below
-        box.addEventListener("pointerenter", function (e) { if (e.pointerType !== "touch") setActive(s, true); });
-        box.addEventListener("pointerleave", function (e) { if (e.pointerType !== "touch") setActive(s, false); });
-      } else {
-        box.addEventListener("mouseenter", function () { setActive(s, true); });
-        box.addEventListener("mouseleave", function () { setActive(s, false); });
-      }
-      box.addEventListener("touchstart", function () { setActive(s, true); }, { passive: true });
-      box.addEventListener("touchend", function () { setActive(s, false); }, { passive: true });
-      box.addEventListener("touchcancel", function () { setActive(s, false); }, { passive: true });
-      s.cv.addEventListener("contextmenu", function (e) { e.preventDefault(); });   // long-press menu would stop it
-    });
+    scenes.forEach(function (s) { s.interval = 33; s.lastPaint = 0; });
+    (function frame(ts) {
+      requestAnimationFrame(frame);
+      if (document.hidden || scrolling) return;
+      var pick = null, overdue = -1;                           // the visible scene most overdue for a redraw
+      scenes.forEach(function (s) {
+        if (!s.visible) return;
+        var late = s.lastPaint ? ts - s.lastPaint - s.interval : 1e9;
+        if (late >= 0 && late > overdue) { pick = s; overdue = late; }
+      });
+      if (!pick) return;
+      var dt = pick.lastPaint ? Math.min(0.1, (ts - pick.lastPaint) / 1000) : 0;
+      pick.lastPaint = ts;
+      var t0 = performance.now();
+      pick.sim.step(dt); paint(pick);
+      var cost = performance.now() - t0;                      // adapt: slow scenes refresh less often
+      pick.interval = Math.max(33, Math.min(120, pick.interval * 0.9 + cost * 4 * 0.1));
+    })(performance.now());
   }
 
   var timer;
