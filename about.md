@@ -8,7 +8,7 @@ lede: >-
 permalink: /about/
 ---
 <figure class="about-logo">
-  <img src="{{ '/assets/img/logo/mpblab-logo-stacked.svg' | relative_url }}" width="751" height="542" alt="MPB Lab logo: a Lorenz-attractor butterfly above the name Mathematical Physics & Biology Research Lab">
+  <img src="{{ '/assets/img/logo/mpblab-logo.svg' | relative_url }}" width="577" height="236" alt="MPB Lab logo: the letters MPB LAB above the profile of an undular bore, with the lab's name in English and Bangla">
 </figure>
 
 <div class="prose" markdown="1">

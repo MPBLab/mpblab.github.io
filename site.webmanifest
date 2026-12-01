@@ -6,7 +6,7 @@
     { "src": "/assets/img/logo/icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "/assets/img/logo/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
-  "theme_color": "#0f1e3d",
+  "theme_color": "#24464a",
   "background_color": "#ffffff",
   "display": "browser"
 }

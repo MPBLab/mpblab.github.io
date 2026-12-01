@@ -3,7 +3,6 @@ title: Mathematical biology
 order: 3
 field: biology
 figure: lotka-volterra
-banner: orbits
 summary: >-
   Differential-equation models of infectious diseases and living systems in
   Bangladesh, including COVID-19, dengue and tuberculosis, and models of

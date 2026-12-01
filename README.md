@@ -31,7 +31,7 @@ top showing the format.
 | To… | Edit |
 |---|---|
 | Change the lab email, address or Google Scholar / ResearchGate / ORCID links | `_config.yml` |
-| Change the banner background (waves, plasma, orbits, contours) | `_config.yml`, the `banner:` line (or `banner:` at the top of a single page) |
+| Change the banner background | Replace `assets/img/bg/bore.webp` (every banner uses it) |
 | Add a student or alumnus | `_data/people.yml` |
 | Update Prof. Hafez's profile (positions, education, awards) | `_data/people.yml`, `leader` section |
 | Add a paper | `_data/publications.yml` |
@@ -193,10 +193,10 @@ Then open <http://localhost:4000>.
 
 ## Credits
 
-- Logo: a Lorenz-attractor butterfly (the trajectory and its mirror image, computed from the Lorenz equations) in teal `#0E7C7B` and coral `#F26B4F`, with the name in ink `#0B2A33`. Vector masters are in `assets/img/logo/`: `mpblab-logo.svg` (full, horizontal), `mpblab-logo-compact.svg` (header), `mpblab-logo-stacked.svg` (posters, About page), `mpblab-mark.svg` (symbol only), each with a `-white` version for dark backgrounds, plus the favicon and app icons. `/favicon.ico`, `/site.webmanifest`, `assets/img/logo.png` and `assets/img/share.jpg` are the versions used by browsers, search engines and link previews.
-- Logo fonts: Gloock (name, converted to outlines in the SVG files) and Bricolage Grotesque (tagline; `assets/fonts/OFL-Bricolage-Grotesque.txt`), both SIL Open Font License.
+- Identity ("Bore"): the letters MPB LAB over the profile of an undular bore, the step-like wave of a tidal bore such as the one on the Meghna estuary (a Korteweg–de Vries–Burgers solution). Colours: river `#24464A`, silt `#B08D57`, mist `#DCE3DE`, ink `#142326`, foam `#F4F6F2`. Vector masters are in `assets/img/logo/`: `mpblab-logo.svg` (full, with the name in English and Bangla), `mpblab-logo-compact.svg` (header), `mpblab-icon.svg` (square icon), each lockup with a `-white` version for dark backgrounds, plus the favicon and app icons. `/favicon.ico`, `/site.webmanifest`, `assets/img/logo.png` and `assets/img/share.jpg` are the versions used by browsers, search engines and link previews. The banner image `assets/img/bg/bore.webp` is an aerial view of a curved bore front computed for the site.
+- Fonts: Archivo (all text; the logo letters are converted to outlines) and Hind Siliguri (Bangla), both SIL Open Font License (`assets/fonts/OFL-Archivo.txt`, `assets/fonts/OFL-Hind-Siliguri.txt`).
 
-- Typeface: TeX Gyre Pagella (Palatino-style), GUST Font License (`assets/fonts/LICENSE-TeX-Gyre-Pagella.txt`).
+- Maths labels in figures: TeX Gyre Pagella (Palatino-style), GUST Font License (`assets/fonts/LICENSE-TeX-Gyre-Pagella.txt`).
 - Equations: [KaTeX](https://katex.org), MIT License (`assets/vendor/katex/LICENSE`).
 - Figures are generated from exact solutions of the KdV and Burgers equations
   and numerical solutions of the Lotka–Volterra model.
