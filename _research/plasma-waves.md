@@ -15,7 +15,6 @@ points:
   - Relativistic plasmas and nonextensive or (r,q)-distributed electrons
 blurb: >-
   Solitary waves, shocks and rogue waves in plasmas, from the ionosphere of Venus to dusty and relativistic plasmas.
-anim_caption: "Two solitons meet head-on and pass through each other; below, the same collision in space and time."
 ---
 
 A plasma is a gas in which many atoms have lost electrons, leaving a mixture
