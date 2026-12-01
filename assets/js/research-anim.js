@@ -96,120 +96,152 @@
     return Math.PI / (2 * a);
   }
   function evolution() {
-    var t = 0, phase = 0, hist = [], acc = 0, Tcycle = 14, nW = 3;
+    // 3D surface plot of the travelling cnoidal wave u(x, t) = cn^2(2K(m)(x - ct) | m) over x and t,
+    // while the modulus m slowly sweeps from 0 to 1 and back.
+    var T = 0, Tcycle = 16, nx = 64, ny = 30;
     function mOf(tt) {
-      var q = 0.5 - 0.5 * Math.cos(2 * Math.PI * tt / Tcycle);   // 0 -> 1 -> 0
+      var q = 0.5 - 0.5 * Math.cos(2 * Math.PI * tt / Tcycle);
       return q < 0.8 ? 0.95 * q / 0.8 : 1 - 0.05 * Math.pow(10, -5 * (q - 0.8) / 0.2);
     }
-    function profile(m, ph, n) {
-      var K = ellK(m), out = new Float64Array(n + 1);
-      for (var i = 0; i <= n; i++) {
-        var xi = 2 * K * (nW * i / n - ph), cn = sncndn(xi, 1 - m)[1];
-        out[i] = cn * cn;
+    var stops = [[0, [31, 61, 64]], [0.3, [47, 100, 99]], [0.55, [79, 143, 134]], [0.78, [176, 141, 87]], [0.92, [233, 217, 184]], [1, [246, 247, 242]]];
+    function cmap(v, sh) {
+      v = Math.max(0, Math.min(1, v));
+      for (var k = 1; k < stops.length; k++) if (v <= stops[k][0]) {
+        var A = stops[k - 1], B = stops[k], f = (v - A[0]) / (B[0] - A[0]);
+        return "rgb(" + Math.round((A[1][0] + (B[1][0] - A[1][0]) * f) * sh) + "," + Math.round((A[1][1] + (B[1][1] - A[1][1]) * f) * sh) + "," + Math.round((A[1][2] + (B[1][2] - A[1][2]) * f) * sh) + ")";
       }
-      return out;
+      return "rgb(246,247,242)";
     }
     return {
-      step: function (dt) {
-        t += dt; phase += dt * 0.32; acc += dt;
-        if (acc > 0.32) { acc = 0; hist.push([mOf(t), phase]); if (hist.length > 11) hist.shift(); }
-      },
+      step: function (dt) { T += dt; },
       draw: function (c, w, h) {
-        var f = fs(w), n = Math.min(300, Math.round(w / 1.4)), base = h * 0.9, amp = h * 0.44, m = mOf(t);
-        // earlier values of m, stacked behind
-        for (var j = 0; j < hist.length; j++) {
-          var off = (hist.length - j) * h * 0.028, pr = profile(hist[j][0], hist[j][1], n);
-          c.beginPath();
-          for (var i = 0; i <= n; i++) { var x = w * i / n, y = base - off - amp * 0.92 * pr[i]; if (i) c.lineTo(x, y); else c.moveTo(x, y); }
-          c.strokeStyle = rgba(C.tealLight, 0.05 + 0.03 * j); c.lineWidth = 1.1; c.stroke();
+        var f = fs(w), m = mOf(T), K = ellK(m), az = 0.5 + 0.12 * Math.sin(T * 0.25), el = 0.62;
+        var ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el);
+        var sc = Math.min(w * 0.62, h * 1.05), ox = w * 0.5, oy = h * 0.66;
+        function P(X, Y, Z) {                       // X, Y in [-0.5, 0.5] (x, t), Z height; camera above, looking down
+          var xr = X * ca - Y * sa, yr = X * sa + Y * ca;
+          return [ox + sc * xr, oy - sc * (Z * ce * 0.42 + yr * se * 0.75), yr];
         }
-        var pr0 = profile(m, phase, n);
-        c.beginPath();
-        for (i = 0; i <= n; i++) { x = w * i / n; y = base - amp * pr0[i]; if (i) c.lineTo(x, y); else c.moveTo(x, y); }
-        c.lineTo(w, h); c.lineTo(0, h); c.closePath();
-        var g = c.createLinearGradient(0, base - amp, 0, h);
-        g.addColorStop(0, rgba(C.silt, 0.55)); g.addColorStop(0.6, rgba(C.mid, 0.3)); g.addColorStop(1, rgba(C.deep, 0.1));
-        c.fillStyle = g; c.fill();
-        c.beginPath();
-        for (i = 0; i <= n; i++) { x = w * i / n; y = base - amp * pr0[i]; if (i) c.lineTo(x, y); else c.moveTo(x, y); }
-        c.save(); c.shadowColor = rgba(C.sand, 0.85); c.shadowBlur = 10; c.strokeStyle = C.foam; c.lineWidth = 2.3; c.stroke(); c.restore();
-        // the modulus gauge
-        var gx0 = 14, gx1 = Math.min(w - 14, w * 0.62), gy = f + 22, pos = gx0 + (gx1 - gx0) * m;
+        var U = [], i, j;
+        for (j = 0; j <= ny; j++) {
+          var row = [];
+          for (i = 0; i <= nx; i++) {
+            var x = i / nx, tt = j / ny, xi = 2 * K * (2 * x - 0.9 * tt - 0.35 * T);
+            var cn = sncndn(xi, 1 - m)[1]; row.push(cn * cn);
+          }
+          U.push(row);
+        }
+        // axes box (back edges)
+        c.strokeStyle = rgba(C.foam, 0.22); c.lineWidth = 1;
+        [[[-0.5, 0.5, 0], [0.5, 0.5, 0]], [[-0.5, 0.5, 0], [-0.5, -0.5, 0]], [[-0.5, 0.5, 0], [-0.5, 0.5, 0.9]], [[0.5, 0.5, 0], [0.5, 0.5, 0.9]], [[-0.5, -0.5, 0], [-0.5, -0.5, 0.9]]].forEach(function (e) {
+          var a1 = P(e[0][0], e[0][1], e[0][2]), b1 = P(e[1][0], e[1][1], e[1][2]);
+          c.beginPath(); c.moveTo(a1[0], a1[1]); c.lineTo(b1[0], b1[1]); c.stroke();
+        });
+        // surface, drawn back to front
+        var rows = []; for (j = 0; j < ny; j++) rows.push(j);
+        if (P(0, 0.5, 0)[2] > P(0, -0.5, 0)[2]) rows.reverse();            // far rows first
+        var cols = []; for (i = 0; i < nx; i++) cols.push(i);
+        if (P(0.5, 0, 0)[2] > P(-0.5, 0, 0)[2]) cols.reverse();
+        rows.forEach(function (j) {
+          cols.forEach(function (i) {
+            var X0 = i / nx - 0.5, X1 = (i + 1) / nx - 0.5, Y0 = j / ny - 0.5, Y1 = (j + 1) / ny - 0.5;
+            var z00 = U[j][i], z10 = U[j][i + 1], z01 = U[j + 1][i], z11 = U[j + 1][i + 1];
+            var p1 = P(X0, Y0, z00), p2 = P(X1, Y0, z10), p3 = P(X1, Y1, z11), p4 = P(X0, Y1, z01);
+            var zm = (z00 + z10 + z01 + z11) / 4, slope = (z10 - z00 + z11 - z01) * 0.5 * nx / 6;
+            var shade = Math.max(0.55, Math.min(1.15, 0.9 - 0.35 * slope));
+            c.beginPath(); c.moveTo(p1[0], p1[1]); c.lineTo(p2[0], p2[1]); c.lineTo(p3[0], p3[1]); c.lineTo(p4[0], p4[1]); c.closePath();
+            c.fillStyle = cmap(zm, shade); c.fill();
+            c.strokeStyle = "rgba(20,39,42,0.35)"; c.lineWidth = 0.6; c.stroke();
+          });
+        });
+        // front axes and labels
+        c.strokeStyle = rgba(C.foam, 0.55); c.lineWidth = 1.2;
+        var o0 = P(-0.5, -0.5, 0), ox1 = P(0.5, -0.5, 0), oy1 = P(-0.5, 0.5, 0);
+        c.beginPath(); c.moveTo(o0[0], o0[1]); c.lineTo(ox1[0], ox1[1]); c.moveTo(o0[0], o0[1]); c.lineTo(oy1[0], oy1[1]); c.stroke();
+        label(c, "x", ox1[0] + 6, ox1[1] + 4, f * 0.9, rgba(C.foam, 0.8), "left", 600);
+        label(c, "t", oy1[0] - 8, oy1[1] + 2, f * 0.9, rgba(C.foam, 0.8), "right", 600);
+        var zt = P(-0.5, 0.5, 0.9); label(c, "u", zt[0] - 6, zt[1], f * 0.9, rgba(C.foam, 0.8), "right", 600);
         label(c, "Jacobi elliptic wave  u = cn²(ξ | m)", 14, f + 6, f, C.sand, "left", 600);
-        c.strokeStyle = rgba(C.foam, 0.25); c.lineWidth = 3; c.lineCap = "round";
-        c.beginPath(); c.moveTo(gx0, gy); c.lineTo(gx1, gy); c.stroke();
-        c.strokeStyle = C.silt; c.beginPath(); c.moveTo(gx0, gy); c.lineTo(pos, gy); c.stroke(); c.lineCap = "butt";
-        c.beginPath(); c.arc(pos, gy, 5, 0, 6.283); c.fillStyle = C.foam; c.fill();
-        label(c, "m = " + (m > 0.9999 ? m.toFixed(6) : m.toFixed(3)), gx1 + 10, gy + f * 0.35, f * 0.95, C.foam, "left", 600);
-        label(c, "m → 0: cosine wave", gx0, gy + f + 6, f * 0.8, rgba(C.foam, 0.6));
-        label(c, "m → 1: solitary waves", gx1, gy + f + 6, f * 0.8, rgba(C.foam, 0.6), "right");
+        label(c, "m = " + (m > 0.9999 ? m.toFixed(6) : m.toFixed(3)), w - 14, f + 6, f, C.foam, "right", 600);
+        var gx0 = w - 14 - w * 0.22, gx1 = w - 14, gy = 2 * f + 10;
+        c.strokeStyle = rgba(C.foam, 0.25); c.lineWidth = 3; c.lineCap = "round"; c.beginPath(); c.moveTo(gx0, gy); c.lineTo(gx1, gy); c.stroke();
+        c.strokeStyle = C.silt; c.beginPath(); c.moveTo(gx0, gy); c.lineTo(gx0 + (gx1 - gx0) * m, gy); c.stroke(); c.lineCap = "butt";
+        label(c, m < 0.5 ? "close to a cosine wave" : (m > 0.99 ? "close to solitary waves" : "cnoidal wave"), 14, 2 * f + 14, f * 0.85, rgba(C.foam, 0.7));
       }
     };
   }
 
-  /* ---------- 3. SEIR epidemic: people moving between compartments, with live curves ---------- */
+  /* ---------- 3. SEIR epidemic: the simulated curves ---------- */
   function biology() {
-    // S -> E at rate beta*S*I/N, E -> I at rate sigma, I -> R at rate gamma (days). R0 = beta/gamma = 3.
-    var N = 120, beta = 0.6, sigma = 1 / 3, gamma = 1 / 5, P = [], day = 0, hist = [], hold = 0, dayLen = 0.11;
-    var COL = [C.tealLight, "#d9a441", C.sand, rgba(C.foam, 0.5)], NAMES = ["Susceptible", "Exposed", "Infectious", "Recovered"];
-    function reset() {
-      P = []; for (var i = 0; i < N; i++) P.push({ s: 0, from: 0, k: 1, slot: i });
-      P[0].s = 2; P[1].s = 2; day = 0; hist = []; hold = 0;
+    // SEIR model, fractions of the population: S' = -beta S I, E' = beta S I - sigma E, I' = sigma E - gamma I, R' = gamma I.
+    // Each run uses a different basic reproduction number R0 = beta / gamma; earlier runs stay faint for comparison.
+    var R0s = [2.5, 3.5, 5.0], run = 0, sigma = 1 / 3, gamma = 1 / 5, D = 120, steps = 600, day = 0, hold = 0, sols = [];
+    var COL = [C.tealLight, "#d9a441", C.sand, rgba(C.foam, 0.7)], NAMES = ["Susceptible", "Exposed", "Infectious", "Recovered"];
+    function solve(R0) {
+      var beta = R0 * gamma, S = 0.999, E = 0, I = 0.001, R = 0, dt = D / steps, out = [];
+      for (var k = 0; k <= steps; k++) {
+        out.push([S, E, I, R]);
+        for (var q = 0; q < 20; q++) {
+          var h = dt / 20, inf = beta * S * I;
+          S -= h * inf; E += h * (inf - sigma * E); I += h * (sigma * E - gamma * I); R += h * gamma * I;
+        }
+      }
+      return out;
     }
-    reset();
-    function counts() { var n = [0, 0, 0, 0]; P.forEach(function (p) { n[p.s]++; }); return n; }
+    R0s.forEach(function (r) { sols.push(solve(r)); });
     return {
       step: function (dt) {
-        P.forEach(function (p) { if (p.k < 1) p.k = Math.min(1, p.k + dt * 1.6); });
-        var n = counts();
-        if (n[1] + n[2] === 0) { hold += dt; if (hold > 3) reset(); return; }
-        var dd = dt / dayLen; day += dd;
-        P.forEach(function (p) {
-          var r = p.s === 0 ? beta * n[2] / N : p.s === 1 ? sigma : p.s === 2 ? gamma : 0;
-          if (r && Math.random() < 1 - Math.exp(-r * dd)) { p.from = p.s; p.s++; p.k = 0; }
-        });
-        if (!hist.length || day - hist[hist.length - 1][0] > 0.5) { var m = counts(); hist.push([day, m[0] / N, m[1] / N, m[2] / N, m[3] / N]); }
+        if (day >= D) { hold += dt; if (hold > 2.6) { hold = 0; day = 0; run = (run + 1) % R0s.length; } return; }
+        day = Math.min(D, day + dt * 12);
       },
       draw: function (c, w, h) {
-        var f = fs(w), top = f + 18, boxH = h * 0.42, gap = w * 0.035, bw = (w - 28 - 3 * gap) / 4, by = top + 6;
-        label(c, "SEIR epidemic model", 14, f + 6, f, C.sand, "left", 600);
-        label(c, "day " + Math.floor(day), w - 14, f + 6, f * 0.9, rgba(C.foam, 0.65), "right");
-        var boxes = [];
-        for (var k = 0; k < 4; k++) {
-          var x0 = 14 + k * (bw + gap); boxes.push(x0);
-          c.strokeStyle = rgba(COL[k] === COL[3] ? C.foam : COL[k], 0.45); c.lineWidth = 1.2;
-          c.beginPath(); c.roundRect ? c.roundRect(x0, by, bw, boxH, 8) : c.rect(x0, by, bw, boxH); c.stroke();
-          label(c, NAMES[k], x0 + bw / 2, by + boxH + f + 2, f * 0.82, k === 3 ? rgba(C.foam, 0.7) : COL[k], "center", 600);
-          if (k < 3) {
-            var ax = x0 + bw + 3, ay = by + boxH / 2;
-            c.strokeStyle = rgba(C.foam, 0.4); c.lineWidth = 1.4;
-            c.beginPath(); c.moveTo(ax, ay); c.lineTo(ax + gap - 6, ay); c.lineTo(ax + gap - 11, ay - 4); c.moveTo(ax + gap - 6, ay); c.lineTo(ax + gap - 11, ay + 4); c.stroke();
-            label(c, ["β", "σ", "γ"][k], ax + (gap - 6) / 2, ay - 6, f * 0.85, rgba(C.foam, 0.75), "center", 600);
-          }
-        }
-        // people: each sits in a grid inside its compartment and glides along when it moves on
-        var cols = Math.max(4, Math.floor(bw / 11)), cell = bw / cols, idx = [0, 0, 0, 0];
-        var r0 = Math.max(2, Math.min(3.3, cell * 0.3));
-        P.forEach(function (p) {
-          var i = idx[p.s]++, cx = boxes[p.s] + (i % cols + 0.5) * cell, cy = by + boxH - (Math.floor(i / cols) + 0.5) * cell;
-          if (cy < by + 3) cy = by + 3 + (i % 3);
-          if (p.k < 1) {
-            var fx = boxes[p.from] + bw * 0.8, fy = by + boxH * 0.5, e = p.k * p.k * (3 - 2 * p.k);
-            cx = fx + (cx - fx) * e; cy = fy + (cy - fy) * e - Math.sin(Math.PI * e) * boxH * 0.25;
-          }
-          c.beginPath(); c.arc(cx, cy, r0, 0, 6.283);
-          if (p.s === 2) { c.save(); c.shadowColor = C.sand; c.shadowBlur = 7; c.fillStyle = COL[2]; c.fill(); c.restore(); }
-          else { c.fillStyle = COL[p.s]; c.fill(); }
-        });
-        // live curves
-        var cy0 = by + boxH + f + 14, cy1 = h - 8, cx0 = 14, cx1 = w - 14, D = Math.max(90, day);
-        c.strokeStyle = rgba(C.foam, 0.15); c.lineWidth = 1; c.beginPath(); c.moveTo(cx0, cy1); c.lineTo(cx1, cy1); c.stroke();
-        for (k = 0; k < 4; k++) {
-          if (hist.length < 2) break;
+        var f = fs(w), x0 = 14 + f * 1.6, x1 = w - 14 - f * 6.6, y0 = 2 * f + 22, y1 = h - f - 14;
+        function X(d) { return x0 + (x1 - x0) * d / D; }
+        function Y(v) { return y1 - (y1 - y0) * v; }
+        // grid and axes
+        c.lineWidth = 1;
+        [0.25, 0.5, 0.75, 1].forEach(function (v) { c.strokeStyle = rgba(C.foam, 0.08); c.beginPath(); c.moveTo(x0, Y(v)); c.lineTo(x1, Y(v)); c.stroke(); });
+        c.strokeStyle = rgba(C.foam, 0.4); c.beginPath(); c.moveTo(x0, y0); c.lineTo(x0, y1); c.lineTo(x1, y1); c.stroke();
+        [0, 30, 60, 90, 120].forEach(function (d) { label(c, String(d), X(d), y1 + f + 2, f * 0.75, rgba(C.foam, 0.5), "center"); });
+        label(c, "days", x1 + 6, y1 + 3, f * 0.75, rgba(C.foam, 0.5), "left");
+        ["0", "50%", "100%"].forEach(function (t, k) { label(c, t, x0 - 5, Y(k / 2) + f * 0.3, f * 0.72, rgba(C.foam, 0.5), "right"); });
+        // earlier runs, faint
+        for (var r = 0; r < R0s.length; r++) {
+          if (r === run) continue;
           c.beginPath();
-          hist.forEach(function (r, i) { var x = cx0 + (cx1 - cx0) * r[0] / D, y = cy1 - (cy1 - cy0) * r[k + 1]; if (i) c.lineTo(x, y); else c.moveTo(x, y); });
-          c.strokeStyle = COL[k]; c.lineWidth = k === 2 ? 2.4 : 1.6; c.stroke();
+          sols[r].forEach(function (v, k) { var x = X(k * D / steps), y = Y(v[2]); if (k) c.lineTo(x, y); else c.moveTo(x, y); });
+          c.strokeStyle = rgba(C.sand, 0.16); c.lineWidth = 1.2; c.stroke();
         }
+        var sol = sols[run], kmax = Math.round(day / D * steps), tags = [];
+        // shaded infectious area
+        c.beginPath(); c.moveTo(X(0), Y(0));
+        for (var k = 0; k <= kmax; k++) c.lineTo(X(k * D / steps), Y(sol[k][2]));
+        c.lineTo(X(kmax * D / steps), Y(0)); c.closePath();
+        c.fillStyle = rgba(C.sand, 0.14); c.fill();
+        for (var q = 0; q < 4; q++) {
+          c.beginPath();
+          for (k = 0; k <= kmax; k++) { var x = X(k * D / steps), y = Y(sol[k][q]); if (k) c.lineTo(x, y); else c.moveTo(x, y); }
+          if (q === 2) { c.save(); c.shadowColor = C.sand; c.shadowBlur = 8; }
+          c.strokeStyle = COL[q]; c.lineWidth = q === 2 ? 2.8 : 1.9; c.stroke();
+          if (q === 2) c.restore();
+          var ex = X(kmax * D / steps), ey = Y(sol[kmax][q]);
+          c.beginPath(); c.arc(ex, ey, 3.2, 0, 6.283); c.fillStyle = COL[q]; c.fill();
+          tags.push({ x: ex, ty: ey + f * 0.35, col: COL[q], text: NAMES[q] });
+        }
+        tags.sort(function (p, q2) { return q2.ty - p.ty; });            // bottom first, push upwards
+        tags[0].ty = Math.min(tags[0].ty, y1 - 2);
+        for (q = 1; q < tags.length; q++) if (tags[q - 1].ty - tags[q].ty < f * 1.1) tags[q].ty = tags[q - 1].ty - f * 1.1;
+        tags.forEach(function (tg) { label(c, tg.text, tg.x + 8, tg.ty, f * 0.85, tg.col, "left", 600); });
+        // peak marker once passed
+        var pk = 0; for (k = 1; k <= steps; k++) if (sol[k][2] > sol[pk][2]) pk = k;
+        if (kmax > pk + 4) {
+          var px = X(pk * D / steps), py = Y(sol[pk][2]);
+          c.setLineDash([3, 4]); c.strokeStyle = rgba(C.sand, 0.5); c.beginPath(); c.moveTo(px, py); c.lineTo(px, y1); c.stroke(); c.setLineDash([]);
+          label(c, "peak: day " + Math.round(pk * D / steps) + ", " + Math.round(sol[pk][2] * 100) + "% infectious", px + 6, py - 8, f * 0.8, C.sand, "left", 600);
+        }
+        label(c, "SEIR epidemic model", 14, f + 6, f, C.sand, "left", 600);
+        label(c, "R₀ = " + R0s[run].toFixed(1) + "   (faint lines: other R₀ values)", 14, 2 * f + 12, f * 0.85, rgba(C.foam, 0.72));
+        label(c, "day " + Math.floor(day), w - 14, f + 6, f * 0.9, rgba(C.foam, 0.65), "right");
       }
     };
   }
