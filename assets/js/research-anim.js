@@ -8,13 +8,15 @@
  *   relativistic-astrophysics an accretion disc around a compact star, with Doppler brightening and a lensed far side
  *   control-systems           a deep neural network: signals flowing from the inputs through hidden layers to the outputs
  *
- * Colours follow the site's "Bore" palette. Animations play while on screen, pause while the
- * page is scrolled, and show a still frame for visitors who prefer reduced motion.
+ * Colours follow the site's "Bore" palette. Animations play while on screen (drawn in a
+ * background thread where supported, see Engine) and show a still frame for visitors who
+ * prefer reduced motion.
  */
 (function () {
   "use strict";
 
-  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var IN_WORKER = typeof document === "undefined";
+  var reduce = !IN_WORKER && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var BG = "#16292b";
   var C = { teal: "#4f8f86", tealLight: "#8cc2b6", silt: "#b08d57", sand: "#e9d9b8", foam: "#f4f6f2", deep: "#1f3d40", mid: "#2f6463" };
   // vivid accents for the animations: the river at night, lit up
@@ -420,76 +422,136 @@
   // the network with every neuron lit
   var STILL = { "mathematical-biology": 11, "control-systems": 6.5 };
 
-  var scenes = [];
-  document.querySelectorAll("canvas[data-anim]").forEach(function (cv) {
-    var make = MAKERS[cv.getAttribute("data-anim")];
-    if (!make || !cv.getContext) return;
-    scenes.push({ cv: cv, ctx: cv.getContext("2d"), sim: make(), visible: false, w: 0, h: 0 });
-  });
-  if (!scenes.length) return;
-
-  function size(s) {
-    var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    s.w = s.cv.clientWidth; s.h = s.cv.clientHeight;
-    s.cv.width = Math.round(s.w * dpr); s.cv.height = Math.round(s.h * dpr);
-    s.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  /* ---------- Engine ----------
+   * Where the browser supports it (OffscreenCanvas), every animation is computed and drawn in a
+   * background thread (a Web Worker running this same file). The page's own thread, which
+   * handles scrolling, then does no animation work at all, so animations keep playing while
+   * you scroll without making the page stutter. Older browsers draw on the page thread instead.
+   */
+  function makeScene(canvas, slug) {
+    var make = MAKERS[slug]; if (!make) return null;
+    var sc = { cv: canvas, ctx: canvas.getContext("2d"), sim: make(), slug: slug, visible: false, w: 0, h: 0, interval: 33, lastPaint: 0 };
+    if (!sc.ctx) return null;
+    var secs = STILL[slug] || 5;                                  // start on a representative frame
+    for (var i = 0; i < secs * 30; i++) sc.sim.step(1 / 30);
+    return sc;
+  }
+  function setSize(sc, w, h, dpr) {
+    if (!w || !h) return;
+    sc.w = w; sc.h = h; sc.cv.width = Math.round(w * dpr); sc.cv.height = Math.round(h * dpr);
+    sc.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); sc.bg = null;
   }
   function paint(s) {
-    if (!s.bg || s.bgW !== s.w || s.bgH !== s.h) {
+    if (!s.w || !s.h) return;
+    if (!s.bg) {
       var g = s.ctx.createRadialGradient(s.w * 0.5, s.h * 0.42, 0, s.w * 0.5, s.h * 0.5, Math.max(s.w, s.h) * 0.75);
       g.addColorStop(0, "#1f4447"); g.addColorStop(0.6, BG); g.addColorStop(1, "#0c1a1c");
-      s.bg = g; s.bgW = s.w; s.bgH = s.h;
+      s.bg = g;
     }
     s.ctx.lineJoin = "round";
     s.ctx.fillStyle = s.bg; s.ctx.fillRect(0, 0, s.w, s.h);
     s.sim.draw(s.ctx, s.w, s.h);
   }
-  scenes.forEach(function (s) {
-    size(s);
-    var secs = STILL[s.cv.getAttribute("data-anim")] || 5;   // start on a representative still frame
-    for (var i = 0; i < secs * 30; i++) s.sim.step(1 / 30);
-    paint(s);
-  });
-
-  // Animations play on their own while on screen. To keep scrolling smooth:
-  //  - nothing is drawn while the page is being scrolled (resumes ~0.15 s after it stops);
-  //  - at most one canvas is drawn per screen refresh, so a frame never carries several scenes;
-  //  - each scene aims for 30 fps, and a scene that is slow to draw on this device is drawn less often.
-  if (!reduce) {
-    if ("IntersectionObserver" in window) {
-      var io = new IntersectionObserver(function (entries) {
-        entries.forEach(function (e) { scenes.forEach(function (s) { if (s.cv === e.target) { s.visible = e.isIntersecting; s.lastPaint = 0; } }); });
-      }, { rootMargin: "0px", threshold: 0.1 });
-      scenes.forEach(function (s) { io.observe(s.cv); });
-    } else { scenes.forEach(function (s) { s.visible = true; }); }
-    var scrolling = false, scrollTimer = null;
-    window.addEventListener("scroll", function () {
-      scrolling = true; clearTimeout(scrollTimer);
-      scrollTimer = setTimeout(function () { scrolling = false; scenes.forEach(function (s) { s.lastPaint = 0; }); }, 150);
-    }, { passive: true });
-    scenes.forEach(function (s) { s.interval = 33; s.lastPaint = 0; });
-    (function frame(ts) {
-      requestAnimationFrame(frame);
-      if (document.hidden || scrolling) return;
-      var pick = null, overdue = -1;                           // the visible scene most overdue for a redraw
-      scenes.forEach(function (s) {
-        if (!s.visible) return;
-        var late = s.lastPaint ? ts - s.lastPaint - s.interval : 1e9;
-        if (late >= 0 && late > overdue) { pick = s; overdue = late; }
-      });
-      if (!pick) return;
-      var dt = pick.lastPaint ? Math.min(0.1, (ts - pick.lastPaint) / 1000) : 0;
-      pick.lastPaint = ts;
+  // Draw the visible scenes that are due. Each aims for 30 fps; a scene that is slow to draw on
+  // this device is drawn less often. onePerTick: draw only the most overdue scene (page-thread mode).
+  function tick(scenes, now, onePerTick) {
+    var due = scenes.filter(function (s) { return s.visible && s.w && (!s.lastPaint || now - s.lastPaint >= s.interval); });
+    if (onePerTick && due.length > 1) {
+      due.sort(function (a, b) { return (a.lastPaint || -1e9) - (b.lastPaint || -1e9); }); due = [due[0]];
+    }
+    due.forEach(function (s) {
+      var dt = s.lastPaint ? Math.min(0.1, (now - s.lastPaint) / 1000) : 0;
+      s.lastPaint = now;
       var t0 = performance.now();
-      pick.sim.step(dt); paint(pick);
-      var cost = performance.now() - t0;                      // adapt: slow scenes refresh less often
-      pick.interval = Math.max(33, Math.min(120, pick.interval * 0.9 + cost * 4 * 0.1));
-    })(performance.now());
+      s.sim.step(dt); paint(s);
+      var cost = performance.now() - t0;
+      s.interval = Math.max(33, Math.min(120, s.interval * 0.9 + cost * 4 * 0.1));
+    });
   }
 
-  var timer;
-  window.addEventListener("resize", function () {
-    clearTimeout(timer);
-    timer = setTimeout(function () { scenes.forEach(function (s) { size(s); paint(s); }); }, 150);
+  /* ----- inside the background thread ----- */
+  if (IN_WORKER) {
+    var wScenes = {}, wList = [], pageHidden = false, still = false;
+    if (self.FontFace && self.fonts) {                            // the site's typeface, for labels
+      try {
+        var ff = new FontFace("Archivo", "url(../fonts/archivo-latin-standard-normal.woff2)", { weight: "100 900" });
+        self.fonts.add(ff); ff.load().then(function () { wList.forEach(paint); }, function () {});
+      } catch (e) { /* system font is fine */ }
+    }
+    self.onmessage = function (e) {
+      var m = e.data, sc = wScenes[m.id];
+      if (m.type === "add") {
+        sc = makeScene(m.canvas, m.slug); if (!sc) return;
+        still = !!m.reduce; wScenes[m.id] = sc; wList.push(sc);
+        setSize(sc, m.w, m.h, m.dpr); paint(sc);
+      } else if (m.type === "size" && sc) { setSize(sc, m.w, m.h, m.dpr); paint(sc); }
+      else if (m.type === "vis" && sc) { sc.visible = m.visible; sc.lastPaint = 0; }
+      else if (m.type === "page") { pageHidden = m.hidden; wList.forEach(function (s) { s.lastPaint = 0; }); }
+    };
+    var raf = self.requestAnimationFrame ? self.requestAnimationFrame.bind(self) : function (f) { return setTimeout(function () { f(performance.now()); }, 16); };
+    (function loop(now) {
+      raf(loop);
+      if (!still && !pageHidden) tick(wList, now, false);
+    })(performance.now());
+    return;
+  }
+
+  /* ----- on the page ----- */
+  var canvases = Array.prototype.slice.call(document.querySelectorAll("canvas[data-anim]"));
+  if (!canvases.length) return;
+  function dprNow() { return Math.min(window.devicePixelRatio || 1, 1.5); }
+  function offscreenOK() {
+    try {
+      return !!(window.Worker && window.OffscreenCanvas && HTMLCanvasElement.prototype.transferControlToOffscreen &&
+        new OffscreenCanvas(1, 1).getContext("2d"));
+    } catch (e) { return false; }
+  }
+  var src = document.currentScript && document.currentScript.src, worker = null;
+  if (src && offscreenOK()) { try { worker = new Worker(src); } catch (e) { worker = null; } }
+
+  var observe = function (cb) {
+    if (!("IntersectionObserver" in window)) { canvases.forEach(function (cv, i) { cb(i, true); }); return; }
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { cb(canvases.indexOf(e.target), e.isIntersecting); });
+    }, { rootMargin: "60px", threshold: 0 });
+    canvases.forEach(function (cv) { io.observe(cv); });
+  };
+  var onResize = function (cb) {
+    if ("ResizeObserver" in window) {
+      var ro = new ResizeObserver(function (entries) { entries.forEach(function (e) { cb(canvases.indexOf(e.target)); }); });
+      canvases.forEach(function (cv) { ro.observe(cv); });
+    } else {
+      var timer; window.addEventListener("resize", function () { clearTimeout(timer); timer = setTimeout(function () { canvases.forEach(function (cv, i) { cb(i); }); }, 150); });
+    }
+  };
+
+  if (worker) {
+    canvases.forEach(function (cv, i) {
+      if (!MAKERS[cv.getAttribute("data-anim")]) return;
+      var off = cv.transferControlToOffscreen();
+      worker.postMessage({ type: "add", id: i, slug: cv.getAttribute("data-anim"), canvas: off, w: cv.clientWidth, h: cv.clientHeight, dpr: dprNow(), reduce: reduce }, [off]);
+    });
+    if (!reduce) {
+      observe(function (i, vis) { worker.postMessage({ type: "vis", id: i, visible: vis }); });
+      document.addEventListener("visibilitychange", function () { worker.postMessage({ type: "page", hidden: document.hidden }); });
+    }
+    onResize(function (i) { var cv = canvases[i]; worker.postMessage({ type: "size", id: i, w: cv.clientWidth, h: cv.clientHeight, dpr: dprNow() }); });
+    return;
+  }
+
+  // Fallback: draw on the page thread, at most one canvas per screen refresh.
+  var scenes = [];
+  canvases.forEach(function (cv, i) {
+    var sc = cv.getContext ? makeScene(cv, cv.getAttribute("data-anim")) : null;
+    scenes[i] = sc; if (sc) { setSize(sc, cv.clientWidth, cv.clientHeight, dprNow()); paint(sc); }
   });
+  var live = scenes.filter(Boolean);
+  onResize(function (i) { var sc = scenes[i]; if (sc) { setSize(sc, sc.cv.clientWidth, sc.cv.clientHeight, dprNow()); paint(sc); } });
+  if (!reduce) {
+    observe(function (i, vis) { if (scenes[i]) { scenes[i].visible = vis; scenes[i].lastPaint = 0; } });
+    (function frame(now) {
+      requestAnimationFrame(frame);
+      if (!document.hidden) tick(live, now, true);
+    })(performance.now());
+  }
 })();
