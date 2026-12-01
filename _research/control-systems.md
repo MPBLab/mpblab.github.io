@@ -44,6 +44,6 @@ $$
 Finding such a $$V$$ is hard for complex systems; neural networks can learn it.
 
 <figure class="fig">
-  <img class="fig__img" src="{{ '/assets/img/pubs/topic-control-systems.webp' | relative_url }}" alt="Responses of a controlled system settling to a set point" width="800" height="500">
-  <figcaption><span class="fig__num">Figure 1.</span> Responses of a controlled system settling to its set point for different damping; a good controller reaches the target quickly without large oscillations.</figcaption>
+  <img class="fig__img" src="{{ '/assets/img/pubs/topic-control-systems.webp' | relative_url }}" alt="Phase portrait of a damped, controlled pendulum: trajectories spiral down the level sets of a Lyapunov function to the stable rest points" width="800" height="500">
+  <figcaption><span class="fig__num">Figure 1.</span> Phase portrait of a pendulum with damping control, $\dot\theta = \omega$, $\dot\omega = -\sin\theta - k\omega$. Every trajectory (light lines) flows down the level sets of the Lyapunov function $V = 1 - \cos\theta + \tfrac12\omega^2$ (shaded bands) to a stable rest point (gold).</figcaption>
 </figure>
