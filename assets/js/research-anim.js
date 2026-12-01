@@ -64,13 +64,14 @@
   function plasma() {
     // Two solitary waves u = A sech^2((x - x_i)/W) travel towards each other, meet, and leave
     // with only a small phase shift (as in head-on collisions found with the PLK method).
-    // Top: u(x) now, with dashed outlines of a moment ago. Bottom: the whole collision as a
-    // space-time picture (x across, time down), with a line marking the current time.
-    var A = 3, W = 1.6, L = 14, vel = 3, T = 9.4, shift = 1.1, t = 0, hold = 0, buf = null, bw = 0, bh = 0, dust = motes(34);
-    function pos(tt) {
-      var s0 = 0.5 * (1 + Math.tanh((tt - L / vel) * 2.2)) * shift;
-      return [-L + vel * tt - s0, L - vel * tt + s0];
-    }
+    // The phase shift happens during the collision: before it the waves follow their free
+    // paths (dashed), after it each lags behind its free path by a fixed distance.
+    // Top: u(x) now. Bottom: the whole collision as a space-time picture (x across, time
+    // down), with a line marking the current time.
+    var A = 3, W = 1.6, L = 14, vel = 3, T = 9.4, shift = 1.8, t = 0, hold = 0, buf = null, bw = 0, bh = 0, dust = motes(34);
+    function lag(tt) { return 0.5 * (1 + Math.tanh((tt - L / vel) * 2.2)) * shift; }   // 0 before, shift after
+    function free(tt) { return [-L + vel * tt, L - vel * tt]; }                          // paths with no collision
+    function pos(tt) { var s0 = lag(tt), q = free(tt); return [q[0] - s0, q[1] + s0]; }
     function bump(x, x0) { var q = Math.cosh((x - x0) / W); return A / (q * q); }
     function u(x, tt) { var p = pos(tt); return bump(x, p[0]) + bump(x, p[1]); }
     var SC = [[0, [16, 36, 44]], [0.25, [24, 92, 120]], [0.5, [60, 205, 185]], [0.75, [255, 195, 94]], [1, [255, 246, 228]]];
@@ -100,15 +101,17 @@
         [-20, -10, 0, 10, 20].forEach(function (x) { label(c, String(x), X(x), yb + f + 1, f * 0.72, rgba(C.foam, 0.5), "center"); });
         label(c, "u", x0 - 6, yt - 4, f * 0.85, rgba(C.foam, 0.7), "right", 600);
         label(c, "x", x1, yb - 5, f * 0.85, rgba(C.foam, 0.7), "right", 600);
-        // dashed outlines a moment ago
-        var pp = pos(Math.max(0, t - 0.45)), col = [V.aqua, V.gold], n = Math.min(220, Math.round((x1 - x0) / 2)), i, x;
-        c.setLineDash([4, 4]); c.lineWidth = 1.3;
-        for (var k = 0; k < 2; k++) {
-          c.beginPath();
-          for (i = 0; i <= n; i++) { x = -20 + 40 * i / n; var yy = Y(bump(x, pp[k])); if (i) c.lineTo(X(x), yy); else c.moveTo(X(x), yy); }
-          c.strokeStyle = rgba(col[k], 0.85); c.stroke();
+        // dashed: where each wave would be without the collision (appears once they part ways)
+        var pf = free(t), lg0 = lag(t), col = [V.aqua, V.gold], n = Math.min(220, Math.round((x1 - x0) / 2)), i, x, k;
+        if (lg0 > 0.05) {
+          c.setLineDash([4, 4]); c.lineWidth = 1.3;
+          for (k = 0; k < 2; k++) {
+            c.beginPath();
+            for (i = 0; i <= n; i++) { x = -20 + 40 * i / n; var yy = Y(bump(x, pf[k])); if (i) c.lineTo(X(x), yy); else c.moveTo(X(x), yy); }
+            c.strokeStyle = rgba(col[k], 0.85 * Math.min(1, lg0 / 0.6)); c.stroke();
+          }
+          c.setLineDash([]);
         }
-        c.setLineDash([]);
         // the wave now
         c.beginPath();
         for (i = 0; i <= n; i++) { x = -20 + 40 * i / n; var y = Y(u(x, t)); if (i) c.lineTo(X(x), y); else c.moveTo(X(x), y); }
@@ -128,6 +131,17 @@
           c.strokeStyle = q[2]; c.lineWidth = 1.6; c.beginPath(); c.moveTo(ax - dx, ay); c.lineTo(ax + dx, ay);
           c.moveTo(ax + dx - 4 * q[1], ay - 3.5); c.lineTo(ax + dx, ay); c.lineTo(ax + dx - 4 * q[1], ay + 3.5); c.stroke();
         });
+        // the phase shift, marked once the waves have separated after the collision
+        if (lg0 > 0.4 && apart) {
+          var pa = pos(t);
+          for (k = 0; k < 2; k++) {
+            var xa = X(pa[k]), xb = X(pf[k]), yy3 = Y(A) - 30;
+            c.strokeStyle = rgba(C.foam, 0.8); c.lineWidth = 1.1; c.beginPath();
+            c.moveTo(xa, yy3 - 4); c.lineTo(xa, yy3 + 4); c.moveTo(xb, yy3 - 4); c.lineTo(xb, yy3 + 4);
+            c.moveTo(xa, yy3); c.lineTo(xb, yy3); c.stroke();
+            label(c, "phase shift", (xa + xb) / 2, yy3 - 7, f * 0.7, rgba(C.foam, 0.85), "center");
+          }
+        }
         // space-time picture, built once per size
         var BW = Math.max(40, Math.round((x1 - x0) / 2)), BH = Math.max(20, Math.round((s1 - s0) / 2));
         if (!buf || bw !== BW || bh !== BH) {
@@ -140,12 +154,11 @@
           bc.putImageData(img, 0, 0);
         }
         c.imageSmoothingEnabled = true; c.drawImage(buf, x0, s0, x1 - x0, s1 - s0);
-        // centre paths of the two waves
+        // dashed straight lines: the free paths; after the crossing the bright tracks run beside them
         c.setLineDash([4, 4]); c.lineWidth = 1.2;
         for (k = 0; k < 2; k++) {
-          c.beginPath();
-          for (i = 0; i <= 40; i++) { var tt = T * i / 40, yy2 = s0 + (s1 - s0) * i / 40, xx = X(pos(tt)[k]); if (i) c.lineTo(xx, yy2); else c.moveTo(xx, yy2); }
-          c.strokeStyle = rgba(col[k], 0.8); c.stroke();
+          c.beginPath(); c.moveTo(X(free(0)[k]), s0); c.lineTo(X(free(T)[k]), s1);
+          c.strokeStyle = rgba(col[k], 0.85); c.stroke();
         }
         c.setLineDash([]);
         // current time
