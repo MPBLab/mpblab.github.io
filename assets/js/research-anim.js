@@ -3,9 +3,9 @@
  * Each <canvas data-anim="..."> gets a small live simulation of its field's mathematics:
  *
  *   plasma-waves              two KdV solitons colliding and passing through each other (exact 2-soliton solution)
- *   evolution-equations       KdV soliton fission: the hump 12 sech^2 x splits into three solitons (exact 3-soliton solution)
- *   mathematical-biology      SIR epidemic: a population grid catching the infection, with labelled S, I, R curves
- *   relativistic-astrophysics light rays bent by a compact star (Schwarzschild photon paths), straight paths dashed
+ *   evolution-equations       Burgers equation: a smooth wave steepening into a shock, drawn as a 3D space-time surface
+ *   mathematical-biology      nerve impulses travelling along an axon (FitzHugh-Nagumo cable), drawn as a 3D surface
+ *   relativistic-astrophysics an accretion disc around a compact star, with Doppler brightening and a lensed far side
  *   control-systems           a controlled pendulum: trajectories flow down Lyapunov level sets to rest
  *
  * Colours follow the site's "Bore" palette. Animations run only while visible and
@@ -71,199 +71,200 @@
     };
   }
 
-  /* ---------- 2. KdV soliton fission: one hump becomes three solitons ---------- */
-  function evolution() {
-    // Exact 3-soliton solution of u_t + 6 u u_x + u_xxx = 0 that equals 12 sech^2(x) at t = 0.
-    var k = [1, 2, 3], ph = [Math.log(6), Math.log(15), Math.log(10)], A = {}, t = 0, hold = 0, T = 0.62;
-    function pair(i, j) { var r = (k[i] - k[j]) / (k[i] + k[j]); return r * r; }
-    A["01"] = pair(0, 1); A["02"] = pair(0, 2); A["12"] = pair(1, 2);
-    function lnTau(x, tt) {
-      var th = [0, 1, 2].map(function (i) { return 2 * k[i] * x - 8 * k[i] * k[i] * k[i] * tt + ph[i]; });
-      var terms = [0, th[0], th[1], th[2], Math.log(A["01"]) + th[0] + th[1], Math.log(A["02"]) + th[0] + th[2],
-                   Math.log(A["12"]) + th[1] + th[2], Math.log(A["01"] * A["02"] * A["12"]) + th[0] + th[1] + th[2]];
-      var m = Math.max.apply(null, terms), s = 0;
-      for (var q = 0; q < terms.length; q++) s += Math.exp(terms[q] - m);
-      return m + Math.log(s);
+  /* Shared: draw a history of profiles as a lit 3D surface (newest in front, hidden lines removed). */
+  function surface(c, w, h, hist, opt) {
+    var M = hist.length, depth = opt.depth || 0.42, n = hist[0] ? hist[0].length : 0;
+    if (!n) return;
+    var front = h * (opt.base || 0.9), amp = h * (opt.amp || 0.36), back = front - h * depth;
+    for (var j = 0; j < M; j++) {                       // j = 0 is the oldest row (furthest back)
+      var row = hist[j], d = 1 - j / Math.max(1, M - 1);  // d = 1 far, 0 near
+      var sc = 1 - 0.28 * d, y0 = front - (front - back) * d, x0 = w * (0.5 - 0.5 * sc) + w * 0.06 * d;
+      c.beginPath();
+      for (var i = 0; i < n; i++) {
+        var x = x0 + w * sc * i / (n - 1), y = y0 - amp * sc * opt.norm(row[i]);
+        if (i) c.lineTo(x, y); else c.moveTo(x, y);
+      }
+      var near = j === M - 1;
+      c.lineTo(x0 + w * sc, y0 + 2); c.lineTo(x0, y0 + 2); c.closePath();
+      var g = c.createLinearGradient(0, y0 - amp * sc, 0, y0);
+      g.addColorStop(0, opt.fillTop(1 - d)); g.addColorStop(1, rgba("#16292b", 1));
+      c.fillStyle = g; c.fill();
+      c.beginPath();
+      for (i = 0; i < n; i++) {
+        x = x0 + w * sc * i / (n - 1); y = y0 - amp * sc * opt.norm(row[i]);
+        if (i) c.lineTo(x, y); else c.moveTo(x, y);
+      }
+      if (near) { c.save(); c.shadowColor = rgba(C.sand, 0.9); c.shadowBlur = 12; c.strokeStyle = C.foam; c.lineWidth = 2.6; c.stroke(); c.restore(); }
+      else { c.strokeStyle = opt.line(1 - d); c.lineWidth = 1.1 + 0.6 * (1 - d); c.stroke(); }
     }
-    function u(x, tt) { var h = 0.02; return 2 * (lnTau(x + h, tt) - 2 * lnTau(x, tt) + lnTau(x - h, tt)) / (h * h); }
-    var X0 = -4, X1 = 25;
+  }
+
+  /* ---------- 2. Burgers equation: a smooth wave steepening into a shock ---------- */
+  function evolution() {
+    var N = 200, L = 2 * Math.PI, dx = L / N, nu = 0.008, u = new Float64Array(N), un = new Float64Array(N);
+    var hist = [], M = 34, time = 0, acc = 0;
+    function reset() { for (var i = 0; i < N; i++) u[i] = 0.25 + Math.sin(i * dx); hist = []; time = 0; acc = 0; }
+    function flux(a, b) {
+      var fa = a * a / 2, fb = b * b / 2;
+      if (a <= b) { if (a > 0) return fa; if (b < 0) return fb; return 0; }
+      return Math.max(fa, fb);
+    }
+    function sub(dt) {
+      for (var i = 0; i < N; i++) {
+        var im = (i - 1 + N) % N, ip = (i + 1) % N;
+        un[i] = u[i] - dt / dx * (flux(u[i], u[ip]) - flux(u[im], u[i])) + nu * dt / (dx * dx) * (u[ip] - 2 * u[i] + u[im]);
+      }
+      var tmp = u; u = un; un = tmp;
+    }
+    function snap() { var row = new Float64Array(N + 1); for (var i = 0; i <= N; i++) row[i] = u[i % N]; hist.push(row); if (hist.length > M) hist.shift(); }
+    reset();
+    for (var k = 0; k < M; k++) snap();
     return {
       step: function (dt) {
-        if (t >= T) { hold += dt; if (hold > 2.2) { t = 0; hold = 0; } return; }
-        if (t === 0 && hold < 1.2) { hold += dt; return; }
-        if (t === 0) hold = 0;
-        t = Math.min(T, t + dt * 0.1);
+        var t = dt * 0.9, steps = Math.max(1, Math.ceil(t / 0.006));
+        for (var q = 0; q < steps; q++) sub(t / steps);
+        time += t; acc += t;
+        if (acc > 0.07) { snap(); acc = 0; }
+        if (time > 6.5) { reset(); for (var k = 0; k < M; k++) snap(); }
       },
       draw: function (c, w, h) {
-        var n = Math.min(320, Math.round(w / 1.3)), base = h * 0.86, amp = h * 0.58 / 18, f = fs(w);
-        function px(x) { return w * (x - X0) / (X1 - X0); }
-        c.strokeStyle = rgba(C.foam, 0.18); c.lineWidth = 1;
-        c.beginPath(); c.moveTo(0, base + 0.5); c.lineTo(w, base + 0.5); c.stroke();
-        // the starting hump, dashed
-        c.setLineDash([5, 5]); c.beginPath();
-        for (var i = 0; i <= n; i++) {
-          var x = X0 + (X1 - X0) * i / n, y = base - amp * 12 / Math.pow(Math.cosh(x), 2);
-          if (i) c.lineTo(px(x), y); else c.moveTo(px(x), y);
-        }
-        c.strokeStyle = rgba(C.tealLight, 0.55); c.lineWidth = 1.3; c.stroke(); c.setLineDash([]);
-        // the solution now
-        c.beginPath();
-        for (i = 0; i <= n; i++) {
-          x = X0 + (X1 - X0) * i / n; y = base - amp * u(x, t);
-          if (i) c.lineTo(px(x), y); else c.moveTo(px(x), y);
-        }
-        c.lineTo(w, base); c.lineTo(0, base); c.closePath();
-        var g = c.createLinearGradient(0, base - amp * 18, 0, base);
-        g.addColorStop(0, rgba(C.silt, 0.6)); g.addColorStop(1, rgba(C.mid, 0.15));
-        c.fillStyle = g; c.fill();
-        c.beginPath();
-        for (i = 0; i <= n; i++) {
-          x = X0 + (X1 - X0) * i / n; y = base - amp * u(x, t);
-          if (i) c.lineTo(px(x), y); else c.moveTo(px(x), y);
-        }
-        c.save(); c.shadowColor = rgba(C.sand, 0.8); c.shadowBlur = 8; c.strokeStyle = C.foam; c.lineWidth = 2.2; c.stroke(); c.restore();
-        // labels
-        label(c, "KdV equation: one hump splits into three solitons", 12, f + 8, f, C.sand, "left", 600);
-        label(c, "taller solitons travel faster", 12, 2 * f + 14, f * 0.92, rgba(C.foam, 0.75));
-        label(c, "dashed: starting shape", px(-3.6), base - amp * 13, f * 0.85, rgba(C.tealLight, 0.9));
-        label(c, "t = " + t.toFixed(2), w - 12, f + 8, f * 0.85, rgba(C.foam, 0.6), "right");
+        surface(c, w, h, hist, {
+          base: 0.92, amp: 0.2, depth: 0.5,
+          norm: function (v) { return v + 0.75; },
+          fillTop: function (q) { return rgba(C.mid, 0.25 + 0.55 * q); },
+          line: function (q) { return rgba(q > 0.6 ? C.sand : C.tealLight, 0.18 + 0.55 * q); }
+        });
       }
     };
   }
 
-  /* ---------- 3. SIR epidemic: a population grid and the S, I, R curves ---------- */
+  /* ---------- 3. Nerve impulses travelling along an axon (FitzHugh-Nagumo cable) ---------- */
   function biology() {
-    // Classic SIR model, R0 = 2.5. Each person's infection and recovery times follow the model's curves;
-    // people closer to the first case are infected earlier, so the outbreak spreads outward.
-    var cols = 16, rows = 10, N = cols * rows, beta = 0.5, gamma = 0.2, D = 60, steps = 600;
-    var S = [], I = [], R = [], order = [], tInf = [], tRec = [], day = 0, hold = 0;
-    (function solve() {
-      var s0 = 1 - 1 / N, i0 = 1 / N, r0 = 0, dt = D / steps;
-      for (var k = 0; k <= steps; k++) {
-        S.push(s0); I.push(i0); R.push(r0);
-        for (var q = 0; q < 10; q++) {
-          var inf = beta * s0 * i0 * dt / 10, rec = gamma * i0 * dt / 10;
-          s0 -= inf; i0 += inf - rec; r0 += rec;
+    var N = 180, D = 1.0, dx = 0.6, a = 0.7, b = 0.8, eps = 0.08;
+    var v = new Float64Array(N), wv = new Float64Array(N), lap = new Float64Array(N), hist = [], M = 34, time = 0, acc = 0, nextStim = 0.2;
+    function rest() { for (var i = 0; i < N; i++) { v[i] = -1.199; wv[i] = -0.624; } }
+    rest();
+    function sub(dt, stim) {
+      for (var i = 0; i < N; i++) {
+        var l = i ? v[i - 1] : v[1], r = i < N - 1 ? v[i + 1] : v[N - 2];
+        lap[i] = (l - 2 * v[i] + r) / (dx * dx);
+      }
+      for (i = 0; i < N; i++) {
+        var I = (stim && i < 6) ? 1.6 : 0;
+        var vv = v[i];
+        v[i] = vv + dt * (D * lap[i] + vv - vv * vv * vv / 3 - wv[i] + I);
+        wv[i] = wv[i] + dt * eps * (vv + a - b * wv[i]);
+      }
+    }
+    function snap() { hist.push(Float64Array.from(v)); if (hist.length > M) hist.shift(); }
+    for (var k = 0; k < M; k++) snap();
+    return {
+      step: function (dt) {
+        var t = dt * 14, steps = Math.max(1, Math.ceil(t / 0.04));
+        for (var q = 0; q < steps; q++) {
+          time += t / steps;
+          var stim = time > nextStim && time < nextStim + 1.6;
+          if (time > nextStim + 1.6) nextStim += 26;
+          sub(t / steps, stim);
         }
+        acc += t;
+        if (acc > 1.1) { snap(); acc = 0; }
+      },
+      draw: function (c, w, h) {
+        surface(c, w, h, hist, {
+          base: 0.84, amp: 0.13, depth: 0.42,
+          norm: function (x) { return x + 2.0; },
+          fillTop: function (q) { return rgba(C.silt, 0.15 + 0.45 * q); },
+          line: function (q) { return rgba(q > 0.6 ? C.sand : C.tealLight, 0.16 + 0.55 * q); }
+        });
+      }
+    };
+  }
+
+  /* ---------- 4. Accretion disc around a compact star ---------- */
+  function astro() {
+    // Rendered pixel by pixel. The disc is a thin ring of gas seen almost edge-on; gas orbits at
+    // the Keplerian rate (omega ~ r^-1.5), so inner rings swirl faster. Hotter gas near the star is
+    // brighter, the side moving towards us is brightened by Doppler beaming, and light from the far
+    // side of the disc is bent over the top of the star (and faintly under it), as in images of black holes.
+    var rin = 1.5, rout = 4.6, inc = 0.2, t = 0, map = null, buf = null, img = null, gw = 0, gh = 0;
+    var NR = 64, NA = 256, noise = new Float32Array(NR * NA);
+    (function () {                                  // smooth random streaks along each ring
+      var k, base = [];
+      for (k = 0; k < NR * NA; k++) base.push(Math.random());
+      for (var r = 0; r < NR; r++) for (var a = 0; a < NA; a++) {
+        var acc = 0, wsum = 0;
+        for (var da = -6; da <= 6; da++) for (var dr = -1; dr <= 1; dr++) {
+          var rr = Math.min(NR - 1, Math.max(0, r + dr)), aa = (a + da + NA) % NA, wt = Math.exp(-(da * da) / 18 - dr * dr);
+          acc += base[rr * NA + aa] * wt; wsum += wt;
+        }
+        noise[r * NA + a] = acc / wsum;
       }
     })();
-    function timeWhen(arr, level, rising) {
-      for (var k = 0; k < arr.length; k++) if (rising ? arr[k] >= level : arr[k] <= level) return k * D / steps;
-      return Infinity;
-    }
-    function reset() {
-      var sx = Math.floor(rnd(3, cols - 3)), sy = Math.floor(rnd(2, rows - 2)), people = [];
-      for (var i = 0; i < N; i++) {
-        var x = i % cols, y = Math.floor(i / cols), d = Math.hypot(x - sx, (y - sy) * 1.1) + rnd(0, 1.6);
-        people.push([d, i]);
-      }
-      people.sort(function (p, q) { return p[0] - q[0]; });
-      order = people.map(function (p) { return p[1]; });
-      tInf = new Array(N); tRec = new Array(N);
-      order.forEach(function (idx, r) {
-        tInf[idx] = r === 0 ? 0 : timeWhen(S, 1 - (r + 1) / N, false);
-        tRec[idx] = timeWhen(R, (r + 1) / N, true);
-      });
-      day = 0; hold = 0;
-    }
-    reset();
-    return {
-      step: function (dt) {
-        if (day >= D) { hold += dt; if (hold > 2.5) reset(); return; }
-        day = Math.min(D, day + dt * 5);
-      },
-      draw: function (c, w, h) {
-        var f = fs(w), gx0 = 12, gx1 = w * 0.42, gy0 = 2 * f + 18, gy1 = h - 12;
-        var cw = (gx1 - gx0) / cols, ch = (gy1 - gy0) / rows, rad = Math.max(2, Math.min(cw, ch) * 0.3);
-        label(c, "SIR epidemic model (R₀ = 2.5)", 12, f + 8, f, C.sand, "left", 600);
-        label(c, "day " + Math.floor(day), 12, 2 * f + 12, f * 0.9, rgba(C.foam, 0.7));
-        for (var i = 0; i < N; i++) {
-          var x = gx0 + (i % cols + 0.5) * cw, y = gy0 + (Math.floor(i / cols) + 0.5) * ch;
-          var st = day < tInf[i] ? 0 : (day < tRec[i] ? 1 : 2);
-          c.beginPath(); c.arc(x, y, st === 1 ? rad * 1.25 : rad, 0, 6.283);
-          if (st === 1) { c.save(); c.shadowColor = C.sand; c.shadowBlur = 8; c.fillStyle = C.sand; c.fill(); c.restore(); }
-          else { c.fillStyle = st === 0 ? C.tealLight : rgba(C.foam, 0.22); c.fill(); }
+    function build(W, H) {
+      gw = W; gh = H; map = new Float32Array(W * H * 3);   // r, phi, weight
+      var S = Math.min(W / 11, H / 5.6), cx = W / 2, cy = H * 0.54, ph = 1.0;   // ph: photon-ring radius (units)
+      for (var py = 0; py < H; py++) for (var px = 0; px < W; px++) {
+        var X = (px - cx) / S, Y = (cy - py) / S, o = 3 * (py * W + px), rho = Math.hypot(X, Y);
+        map[o + 2] = 0;
+        // primary image: where the line of sight meets the tilted disc
+        var zd = Y / Math.sin(inc), r = Math.hypot(X, zd), phi = Math.atan2(zd, X);
+        var behind = zd > 0 && rho < ph;
+        if (r > rin && r < rout && !behind) { map[o] = r; map[o + 1] = phi; map[o + 2] = 1; continue; }
+        if (rho < ph * 0.97) { map[o + 2] = -1; continue; }           // the star's shadow
+        // lensed image of the far side, wrapped around the star
+        var th = Math.atan2(Y, X), rl = rin + (rho - ph * 1.02) / (ph * 1.05) * (rout - rin);
+        if (rl > rin && rl < rout) {
+          var wgt = Y > 0 ? 0.9 * Math.pow(Math.sin(th), 0.6) + 0.1 : 0.22 * Math.pow(-Math.sin(th), 2);
+          map[o] = rl; map[o + 1] = Math.PI - th; map[o + 2] = 2 + Math.max(0, wgt);
         }
-        // chart
-        var ax0 = w * 0.47, ax1 = w - 14 - 6.4 * f, ay0 = gy0 + 4, ay1 = h - f - 14;
-        c.strokeStyle = rgba(C.foam, 0.35); c.lineWidth = 1;
-        c.beginPath(); c.moveTo(ax0, ay0); c.lineTo(ax0, ay1); c.lineTo(ax1, ay1); c.stroke();
-        label(c, "days", ax1, ay1 + f + 4, f * 0.8, rgba(C.foam, 0.55), "right");
-        label(c, "share of people", ax0, ay0 - 6, f * 0.8, rgba(C.foam, 0.55));
-        var kmax = Math.round(day / D * steps), tags = [];
-        [[S, C.tealLight, "Susceptible", 1.8], [I, C.sand, "Infected", 2.6], [R, rgba(C.foam, 0.6), "Recovered", 1.8]].forEach(function (sp) {
-          c.beginPath();
-          for (var k = 0; k <= kmax; k++) {
-            var x = ax0 + (ax1 - ax0) * k / steps, y = ay1 - (ay1 - ay0) * sp[0][k];
-            if (k) c.lineTo(x, y); else c.moveTo(x, y);
-          }
-          c.strokeStyle = sp[1]; c.lineWidth = sp[3]; c.stroke();
-          var ex = ax0 + (ax1 - ax0) * kmax / steps, ey = ay1 - (ay1 - ay0) * sp[0][kmax];
-          c.beginPath(); c.arc(ex, ey, 3, 0, 6.283); c.fillStyle = sp[1]; c.fill();
-          tags.push({ x: ex, y: ey, ty: ey + f * 0.35, col: sp[1], text: sp[2] });
-        });
-        tags.sort(function (p, q) { return p.ty - q.ty; });           // keep the labels from overlapping
-        for (var q = 1; q < tags.length; q++) if (tags[q].ty - tags[q - 1].ty < f * 1.15) tags[q].ty = tags[q - 1].ty + f * 1.15;
-        tags.forEach(function (tg) { label(c, tg.text, tg.x + 8, tg.ty, f * 0.85, tg.col, "left", 600); });
       }
-    };
-  }
-
-  /* ---------- 4. Light bent by a compact star ---------- */
-  function astro() {
-    // Photon paths in the Schwarzschild spacetime (units G = c = M = 1). The orbit equation
-    // u'' + u = 3u^2 is the same as motion under a radial pull 3h^2/r^4, which we integrate.
-    var Rstar = 3.6, X0 = 30, rays = [], t = 0;
-    [-11, -8.5, -6.6, -5.0, -3.2, -1.2, 1.2, 3.2, 5.0, 6.6, 8.5, 11].forEach(function (b) {
-      var x = -X0, y = b, vx = 1, vy = 0, hh = x * vy - y * vx, pts = [[x, y]], hit = false, ds = 0.02;
-      for (var i = 0; i < 6000; i++) {
-        var r2 = x * x + y * y, r = Math.sqrt(r2), g = -3 * hh * hh / (r2 * r2 * r);
-        vx += g * x * ds; vy += g * y * ds; x += vx * ds; y += vy * ds;
-        if (i % 4 === 0) pts.push([x, y]);
-        if (r < Rstar) { hit = true; break; }
-        if (x > X0 || Math.abs(y) > 40) break;
+      buf = document.createElement("canvas"); buf.width = W; buf.height = H;
+      img = buf.getContext("2d").createImageData(W, H);
+    }
+    function colour(q) {                              // q = 0 hottest (inner) .. 1 coolest (outer)
+      var st = [[0, 255, 252, 244], [0.25, 240, 222, 184], [0.55, 196, 150, 90], [0.8, 120, 104, 74], [1, 47, 100, 99]];
+      for (var k = 1; k < st.length; k++) if (q <= st[k][0]) {
+        var A = st[k - 1], B = st[k], f = (q - A[0]) / (B[0] - A[0]);
+        return [A[1] + (B[1] - A[1]) * f, A[2] + (B[2] - A[2]) * f, A[3] + (B[3] - A[3]) * f];
       }
-      var len = 0; for (i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-      rays.push({ b: b, pts: pts, hit: hit, len: len, phase: Math.random() });
-    });
-    function at(ray, s) {
-      var acc = 0;
-      for (var i = 1; i < ray.pts.length; i++) {
-        var seg = Math.hypot(ray.pts[i][0] - ray.pts[i - 1][0], ray.pts[i][1] - ray.pts[i - 1][1]);
-        if (acc + seg >= s) { var f = (s - acc) / seg; return [ray.pts[i - 1][0] + f * (ray.pts[i][0] - ray.pts[i - 1][0]), ray.pts[i - 1][1] + f * (ray.pts[i][1] - ray.pts[i - 1][1]), i]; }
-        acc += seg;
-      }
-      var L = ray.pts[ray.pts.length - 1]; return [L[0], L[1], ray.pts.length - 1];
+      return [47, 100, 99];
     }
     return {
       step: function (dt) { t += dt; },
       draw: function (c, w, h) {
-        var f = fs(w), S = Math.min(w / 46, h / 31), cx = w / 2, cy = h / 2 + f * 1.1;
-        function P(p) { return [cx + S * p[0], cy - S * p[1]]; }
-        // straight paths (no gravity), dashed, for two rays on each side
-        c.setLineDash([4, 5]); c.strokeStyle = rgba(C.foam, 0.28); c.lineWidth = 1;
-        [-6.6, 6.6, -8.5, 8.5].forEach(function (b) { c.beginPath(); c.moveTo(0, cy - S * b); c.lineTo(w, cy - S * b); c.stroke(); });
-        c.setLineDash([]);
-        rays.forEach(function (ray) {
-          c.beginPath();
-          ray.pts.forEach(function (p, i) { var q = P(p); if (i) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); });
-          c.strokeStyle = ray.hit ? rgba(C.silt, 0.35) : rgba(C.tealLight, 0.5); c.lineWidth = 1.3; c.stroke();
-          // a pulse of light travelling along the ray
-          var speed = 11, s = ((t * speed / ray.len + ray.phase) % 1) * ray.len;
-          var head = at(ray, s), tail = at(ray, Math.max(0, s - 6));
-          var a = P([head[0], head[1]]), bq = P([tail[0], tail[1]]);
-          var g = c.createLinearGradient(bq[0], bq[1], a[0], a[1]);
-          g.addColorStop(0, rgba(C.sand, 0)); g.addColorStop(1, rgba(C.foam, 0.95));
-          c.beginPath(); c.moveTo(bq[0], bq[1]);
-          for (var i = tail[2]; i < head[2]; i++) { var q = P(ray.pts[i]); c.lineTo(q[0], q[1]); }
-          c.lineTo(a[0], a[1]); c.strokeStyle = g; c.lineWidth = 2.4; c.stroke();
-        });
-        var R = S * Rstar, gr = c.createRadialGradient(cx, cy, 0, cx, cy, R * 1.6);
-        gr.addColorStop(0, C.foam); gr.addColorStop(0.35, C.sand); gr.addColorStop(0.62, C.silt); gr.addColorStop(0.63, rgba(C.silt, 0.35)); gr.addColorStop(1, rgba(C.silt, 0));
-        c.fillStyle = gr; c.beginPath(); c.arc(cx, cy, R * 1.6, 0, 6.283); c.fill();
-        label(c, "Gravity of a compact star bends light", 12, f + 8, f, C.sand, "left", 600);
-        label(c, "dashed: straight paths without gravity", 12, 2 * f + 14, f * 0.9, rgba(C.foam, 0.72));
-        label(c, "rays passing too close are captured", w - 12, h - 10, f * 0.85, rgba(C.sand, 0.8), "right");
+        var W = Math.max(150, Math.round(w / 1.4)), H = Math.max(90, Math.round(h / 1.4));
+        if (W !== gw || H !== gh) build(W, H);
+        var d = img.data, bg = [0x16, 0x29, 0x2b];
+        for (var i = 0, n = W * H; i < n; i++) {
+          var o = 3 * i, k = map[o + 2], p = 4 * i, R = bg[0], G = bg[1], B = bg[2];
+          if (k === -1) { R = 4; G = 8; B = 9; }
+          else if (k === 9) { R = 250; G = 240; B = 220; }
+          else if (k > 0) {
+            var r = map[o], phi = map[o + 1], q = (r - rin) / (rout - rin);
+            var ang = phi - 1.6 * t * Math.pow(r / rin, -1.5);
+            var ai = ((Math.floor(ang / 6.2832 * NA) % NA) + NA) % NA, ri = Math.min(NR - 1, Math.floor(q * NR));
+            var tex = 0.55 + 0.9 * (noise[ri * NA + ai] - 0.5) * 2.2;
+            var dop = 1 + 0.55 * Math.cos(phi) * Math.pow(rin / r, 0.5);     // approaching side brighter
+            var edge = Math.min(1, (r - rin) / 0.12) * Math.min(1, (rout - r) / 0.9);
+            var I = Math.max(0, tex * dop * edge * (1.25 - 0.7 * q)) * (k >= 2 ? (k - 2) * 1.05 : 1);
+            var col = colour(q);
+            R = bg[0] + (col[0] - bg[0]) * Math.min(1, I); G = bg[1] + (col[1] - bg[1]) * Math.min(1, I); B = bg[2] + (col[2] - bg[2]) * Math.min(1, I);
+            if (I > 1) { var e = Math.min(1, (I - 1) * 0.6); R += (255 - R) * e; G += (255 - G) * e; B += (255 - B) * e; }
+          }
+          d[p] = R; d[p + 1] = G; d[p + 2] = B; d[p + 3] = 255;
+        }
+        buf.getContext("2d").putImageData(img, 0, 0);
+        c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
+        c.save(); c.filter = "blur(0.6px)"; c.drawImage(buf, 0, 0, w, h); c.restore();
+        // photon ring, drawn as a smooth arc over the top half (the near side of the disc covers the rest)
+        var Sp = Math.min(W / 11, H / 5.6) * (w / W);
+        c.save(); c.shadowColor = rgba(C.sand, 0.9); c.shadowBlur = 6;
+        c.beginPath(); c.arc(w / 2, h * 0.54, Sp * 1.0, Math.PI + 0.12, 2 * Math.PI - 0.12);
+        c.strokeStyle = rgba(C.foam, 0.95); c.lineWidth = 1.6; c.stroke(); c.restore();
+        var g = c.createRadialGradient(w / 2, h * 0.54, 0, w / 2, h * 0.54, w * 0.45);
+        g.addColorStop(0, rgba(C.silt, 0.0)); g.addColorStop(0.3, rgba(C.silt, 0.08)); g.addColorStop(1, rgba(C.silt, 0));
+        c.fillStyle = g; c.fillRect(0, 0, w, h);
       }
     };
   }
