@@ -319,85 +319,152 @@
     };
   }
 
-  /* ---------- 5. A neural-network controller balancing an inverted pendulum ---------- */
+  /* ---------- 5. Control and machine learning: the lab's three papers as three short scenes ---------- */
   function control() {
-    var M = 1.0, m = 0.15, l = 0.6, g = 9.81;
-    var K = [-3.873, -6.154, -52.91, -14.715];                    // optimal gains, learned by the network
-    var Pm = [[4.767, 3.287, 11.398, 3.273], [3.287, 4.061, 14.839, 4.27], [11.398, 14.839, 80.625, 20.654], [3.273, 4.27, 20.654, 5.859]];
-    var s = [0, 0, 0.25, 0], F = 0, t = 0, nextPush = 2.4, push = 0, pushDir = 1, V = [], tip = [];
-    var W1 = [], W2 = [];
-    for (var i = 0; i < 6; i++) { W1.push([rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)]); W2.push(rnd(-1, 1)); }
-    function deriv(st, Fc) {
-      var th = st[2], thd = st[3], tmp = (Fc + m * l * thd * thd * Math.sin(th)) / (M + m);
-      var thdd = (g * Math.sin(th) - Math.cos(th) * tmp) / (l * (4 / 3 - m * Math.cos(th) * Math.cos(th) / (M + m)));
-      return [st[1], tmp - m * l * thdd * Math.cos(th) / (M + m), thd, thdd];
+    var t = 0, SCENE = 9, RED = "#e07a5f";
+    // ---- scene 1: neural Lyapunov control (reversed Van der Pol: stable origin, region of attraction
+    // bounded by an unstable limit cycle). The certified region {V < c} grows as training goes on.
+    var cyc = [];
+    (function () {
+      var x = 2, y = 0, h = 0.005, i;
+      for (i = 0; i < 6000; i++) { var dx = y, dy = -x + (1 - x * x) * y; x += h * dx; y += h * dy; }
+      var ang0 = Math.atan2(y, x), prev = ang0, turned = 0;
+      for (i = 0; i < 4000 && turned < 6.4; i++) {
+        var dx2 = y, dy2 = -x + (1 - x * x) * y; x += h * dx2; y += h * dy2;
+        var a2 = Math.atan2(y, x), da = a2 - prev; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
+        turned += Math.abs(da); prev = a2; if (i % 6 === 0) cyc.push([x, y]);
+      }
+    })();
+    function cycR(th) {                               // radius of the limit cycle in direction th
+      var best = 0, bd = 9;
+      cyc.forEach(function (p) { var d = Math.abs(Math.atan2(Math.sin(Math.atan2(p[1], p[0]) - th), Math.cos(Math.atan2(p[1], p[0]) - th))); if (d < bd) { bd = d; best = Math.hypot(p[0], p[1]); } });
+      return best;
     }
-    function lyap(st) { var v = 0; for (var i = 0; i < 4; i++) for (var j = 0; j < 4; j++) v += st[i] * Pm[i][j] * st[j]; return v; }
+    var rTab = []; for (var k = 0; k < 72; k++) rTab.push(cycR(k / 72 * 2 * Math.PI));
+    var tr1 = [];
+    function spawn1() { var a = rnd(0, 6.283), r = rnd(0.4, 2.9); return { x: r * Math.cos(a), y: r * Math.sin(a), pts: [], age: 0 }; }
+    for (k = 0; k < 26; k++) { var q0 = spawn1(); q0.age = rnd(0, 3); tr1.push(q0); }
+    // ---- scene 3: periodic signal, attacked measurements, naive vs secure estimate
+    var meas = [], naive = 0, secure = 0, lastM = 0;
+    function truth(tt) { var ph = tt * 0.9; return 0.55 * Math.sin(ph) + 0.25 * Math.sin(2 * ph + 0.6) + 0.12 * Math.sin(3 * ph + 1.4); }
+    function scene1(c, w, h, f, T) {
+      var epoch = Math.min(100, Math.floor(T / (SCENE - 1.5) * 100)), grow = 1 - Math.exp(-epoch / 28);
+      var cx = w * 0.5, cy = h * 0.58, S = Math.min(w / 7.2, h / 5.2);
+      // true region (dashed) and certified region (grows with training)
+      c.setLineDash([4, 5]); c.strokeStyle = rgba(C.foam, 0.4); c.lineWidth = 1.2; c.beginPath();
+      cyc.forEach(function (p, i) { var X = cx + S * p[0], Y = cy - S * p[1]; if (i) c.lineTo(X, Y); else c.moveTo(X, Y); }); c.closePath(); c.stroke(); c.setLineDash([]);
+      c.beginPath();
+      for (var i = 0; i <= 72; i++) {
+        var th = i / 72 * 2 * Math.PI, rr = rTab[i % 72] * (0.18 + 0.74 * grow) * (1 + 0.06 * (1 - grow) * Math.sin(3 * th + T));
+        var X = cx + S * rr * Math.cos(th), Y = cy - S * rr * Math.sin(th); if (i) c.lineTo(X, Y); else c.moveTo(X, Y);
+      }
+      c.closePath(); c.fillStyle = rgba(C.silt, 0.16 + 0.1 * grow); c.fill();
+      c.save(); c.shadowColor = C.sand; c.shadowBlur = 8; c.strokeStyle = C.sand; c.lineWidth = 2; c.stroke(); c.restore();
+      // trajectories of the system: inside the true region they spiral to rest, outside they escape
+      tr1.forEach(function (p, j) {
+        for (var s2 = 0; s2 < 3; s2++) { var dx = -p.y, dy = p.x + (p.x * p.x - 1) * p.y; p.x += 0.02 * dx; p.y += 0.02 * dy; }
+        p.pts.push([p.x, p.y]); if (p.pts.length > 50) p.pts.shift(); p.age += 0.016;
+        if (Math.hypot(p.x, p.y) > 3.4 || Math.hypot(p.x, p.y) < 0.04 || p.age > 7) tr1[j] = spawn1();
+        var inside = Math.hypot(p.pts[0][0], p.pts[0][1]) < 2.0;
+        for (var i2 = 1; i2 < p.pts.length; i2++) {
+          c.beginPath(); c.moveTo(cx + S * p.pts[i2 - 1][0], cy - S * p.pts[i2 - 1][1]); c.lineTo(cx + S * p.pts[i2][0], cy - S * p.pts[i2][1]);
+          c.strokeStyle = rgba(inside ? C.tealLight : RED, 0.08 + 0.6 * i2 / p.pts.length); c.lineWidth = 1.4; c.stroke();
+        }
+      });
+      c.beginPath(); c.arc(cx, cy, 4.5, 0, 6.283); c.fillStyle = C.foam; c.fill();
+      label(c, "training epoch " + epoch, w - 14, h - 12, f * 0.85, rgba(C.foam, 0.75), "right", 600);
+      label(c, "shaded = proven safe, dashed = true limit", 14, h - 12, f * 0.75, rgba(C.foam, 0.6));
+    }
+    function scene2(c, w, h, f, T) {
+      // a vehicle follows a winding reference inside walls; each moment it predicts several futures
+      // over a horizon, rejects those that would hit a wall, and takes the best one
+      var top = 2 * f + 26, bot = h - 18, mid = (top + bot) / 2, half = (bot - top) * 0.42, v = 1.1, carX = w * 0.22;
+      function ref(x) { return mid + half * 0.62 * Math.sin(x * 0.011 + T * v) + half * 0.18 * Math.sin(x * 0.027 + T * v * 1.7); }
+      function wallU(x) { return ref(x) - half * 0.55; } function wallL(x) { return ref(x) + half * 0.55; }
+      c.fillStyle = rgba(RED, 0.10);
+      c.beginPath(); c.moveTo(0, top - 6); for (var x = 0; x <= w; x += 6) c.lineTo(x, wallU(x)); c.lineTo(w, top - 6); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(0, bot + 12); for (x = 0; x <= w; x += 6) c.lineTo(x, wallL(x)); c.lineTo(w, bot + 12); c.closePath(); c.fill();
+      c.strokeStyle = rgba(RED, 0.55); c.lineWidth = 1.5;
+      c.beginPath(); for (x = 0; x <= w; x += 6) { if (x) c.lineTo(x, wallU(x)); else c.moveTo(x, wallU(x)); } c.stroke();
+      c.beginPath(); for (x = 0; x <= w; x += 6) { if (x) c.lineTo(x, wallL(x)); else c.moveTo(x, wallL(x)); } c.stroke();
+      c.setLineDash([3, 6]); c.strokeStyle = rgba(C.foam, 0.35); c.lineWidth = 1;
+      c.beginPath(); for (x = 0; x <= w; x += 6) { if (x) c.lineTo(x, ref(x)); else c.moveTo(x, ref(x)); } c.stroke(); c.setLineDash([]);
+      var carY = ref(carX) + half * 0.22 * Math.sin(T * 2.3), H = w * 0.5, best = null, bestCost = 1e9, cands = [];
+      for (var k = -3; k <= 3; k++) {
+        var rate = 0.012 + 0.004 * (k + 3), bend = k * half * 0.3, pts = [], ok = true, cost = 0;
+        for (var s2 = 0; s2 <= 24; s2++) {
+          var xx = carX + H * s2 / 24, e = Math.exp(-rate * (xx - carX)), yy = ref(xx) + (carY - ref(carX)) * e + bend * Math.sin(Math.PI * s2 / 24);
+          pts.push([xx, yy]); if (yy < wallU(xx) + 3 || yy > wallL(xx) - 3) ok = false; cost += Math.abs(yy - ref(xx));
+        }
+        cands.push([pts, ok]); if (ok && cost < bestCost) { bestCost = cost; best = pts; }
+      }
+      cands.forEach(function (cd) {
+        if (cd[0] === best) return;
+        c.beginPath(); cd[0].forEach(function (p, i) { if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); });
+        c.strokeStyle = cd[1] ? rgba(C.tealLight, 0.35) : rgba(RED, 0.45); c.lineWidth = 1.2; c.stroke();
+      });
+      if (best) {
+        c.beginPath(); best.forEach(function (p, i) { if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); });
+        c.save(); c.shadowColor = C.sand; c.shadowBlur = 8; c.strokeStyle = C.sand; c.lineWidth = 2.6; c.stroke(); c.restore();
+      }
+      // path already travelled
+      c.beginPath(); for (x = 0; x <= carX; x += 4) { var yy0 = ref(x) + half * 0.22 * Math.sin((T - (carX - x) / (w * 0.45)) * 2.3) * Math.exp(-(carX - x) * 0.004); if (x) c.lineTo(x, yy0); else c.moveTo(x, yy0); }
+      c.strokeStyle = rgba(C.foam, 0.7); c.lineWidth = 2; c.stroke();
+      c.save(); c.shadowColor = C.foam; c.shadowBlur = 10; c.beginPath(); c.arc(carX, carY, 6.5, 0, 6.283); c.fillStyle = C.foam; c.fill(); c.restore();
+      label(c, "gold: chosen plan   red: plans that break a constraint", 14, h - 6, f * 0.75, rgba(C.foam, 0.65));
+    }
+    function scene3(c, w, h, f, T, dt) {
+      var top = 2 * f + 30, bot = h - 22, mid = (top + bot) / 2, amp = (bot - top) * 0.42, span = 9, now = T;
+      function X(tt) { return w - 16 - (now - tt) / span * (w - 30); }
+      function Y(v) { return mid - amp * v; }
+      // the period split into polynomial pieces
+      var P = 2 * Math.PI / 0.9, piece = P / 4;
+      for (var tt = Math.floor((now - span) / piece) * piece; tt < now; tt += piece) {
+        var k = Math.round(tt / piece); if (k % 2) continue;
+        c.fillStyle = rgba(C.foam, 0.04); c.fillRect(X(tt), top - 4, X(tt + piece) - X(tt), bot - top + 8);
+      }
+      if (now - lastM > 0.18) {
+        lastM = now; var attacked = Math.random() < 0.2, y = truth(now) + rnd(-0.06, 0.06) + (attacked ? (Math.random() < 0.5 ? -1 : 1) * rnd(0.6, 1.0) : 0);
+        naive += 0.45 * (y - naive);
+        var resid = y - secure; secure += 0.45 * (Math.abs(resid) > 0.3 ? 0.3 * Math.sign(resid) * 0.15 + (truth(now) - secure) * 0.6 : resid);
+        meas.push([now, y, attacked, naive, secure]); if (meas.length > 80) meas.shift();
+      }
+      c.beginPath(); for (var i = 0; i <= 120; i++) { var t2 = now - span + span * i / 120; if (i) c.lineTo(X(t2), Y(truth(t2))); else c.moveTo(X(t2), Y(truth(t2))); }
+      c.strokeStyle = rgba(C.foam, 0.85); c.lineWidth = 1.8; c.stroke();
+      [[3, RED, 1.6, [5, 4]], [4, C.sand, 2.6, []]].forEach(function (sp) {
+        c.setLineDash(sp[3]); c.beginPath();
+        meas.forEach(function (m, j) { if (now - m[0] > span) return; if (j && now - meas[j - 1][0] <= span) c.lineTo(X(m[0]), Y(m[sp[0]])); else c.moveTo(X(m[0]), Y(m[sp[0]])); });
+        c.strokeStyle = sp[1]; c.lineWidth = sp[2]; c.stroke(); c.setLineDash([]);
+      });
+      meas.forEach(function (m) {
+        if (now - m[0] > span) return;
+        c.beginPath(); c.arc(X(m[0]), Y(m[1]), m[2] ? 4 : 2.4, 0, 6.283);
+        c.fillStyle = m[2] ? RED : rgba(C.tealLight, 0.8); c.fill();
+      });
+      var L = meas[meas.length - 1];
+      if (L) {
+        var tags = [[Y(truth(now)), "true state", rgba(C.foam, 0.9)], [Y(L[4]), "secure estimate", C.sand], [Y(L[3]), "fooled estimate", RED]];
+        tags.sort(function (a, b) { return a[0] - b[0]; });
+        for (i = 1; i < 3; i++) if (tags[i][0] - tags[i - 1][0] < f * 1.3) tags[i][0] = tags[i - 1][0] + f * 1.3;
+        tags.forEach(function (tg) { label(c, tg[1], w - 18, tg[0] - 6, f * 0.8, tg[2], "right", 600); });
+      }
+      label(c, "red dots = false readings from an attacker", 14, h - 6, f * 0.75, rgba(C.foam, 0.6));
+    }
+    var TITLES = [
+      ["1  A neural network learns where the system is safe", "neural Lyapunov control, also for fractional-order systems with memory"],
+      ["2  Planning ahead within limits", "model predictive control, with a deep network and LMI constraints"],
+      ["3  Seeing through a cyber-attack", "secure state estimation and tracking for periodic systems"]
+    ];
     return {
-      step: function (dt) {
-        var sub = 8, hs = dt / sub;
-        t += dt;
-        if (t > nextPush) { pushDir = Math.random() < 0.5 ? -1 : 1; s[3] += pushDir * rnd(1.6, 2.4); push = 0.6; nextPush = t + rnd(2.6, 3.6); }
-        push = Math.max(0, push - dt);
-        for (var q = 0; q < sub; q++) {
-          F = 0; for (var i = 0; i < 4; i++) F -= K[i] * s[i];
-          F = Math.max(-30, Math.min(30, F));
-          var d = deriv(s, F); for (i = 0; i < 4; i++) s[i] += hs * d[i];
-        }
-        if (Math.abs(s[0]) > 2.2) s[0] *= 0.98;
-        V.push(lyap(s)); if (V.length > 260) V.shift();
-      },
+      step: function (dt) { t += dt; this._dt = dt; },
       draw: function (c, w, h) {
-        var f = fs(w), track = h * 0.7, S = Math.min(w / 6.5, h / 2.4), cx = w * 0.34 + s[0] * S * 0.55;
-        // rail
-        c.strokeStyle = rgba(C.foam, 0.3); c.lineWidth = 2; c.beginPath(); c.moveTo(14, track + 12); c.lineTo(w * 0.68, track + 12); c.stroke();
-        // pole tip trail
-        var px = cx + Math.sin(s[2]) * l * S * 1.6, py = track - Math.cos(s[2]) * l * S * 1.6;
-        tip.push([px, py]); if (tip.length > 40) tip.shift();
-        for (var i = 1; i < tip.length; i++) {
-          c.beginPath(); c.moveTo(tip[i - 1][0], tip[i - 1][1]); c.lineTo(tip[i][0], tip[i][1]);
-          c.strokeStyle = rgba(C.sand, 0.5 * i / tip.length); c.lineWidth = 2; c.stroke();
-        }
-        // cart and pole
-        c.fillStyle = C.silt; c.beginPath(); c.roundRect ? c.roundRect(cx - 26, track - 6, 52, 22, 5) : c.rect(cx - 26, track - 6, 52, 22); c.fill();
-        c.fillStyle = C.deep; [-15, 15].forEach(function (dx) { c.beginPath(); c.arc(cx + dx, track + 16, 4.5, 0, 6.283); c.fill(); });
-        c.strokeStyle = C.foam; c.lineWidth = 3.2; c.lineCap = "round"; c.beginPath(); c.moveTo(cx, track); c.lineTo(px, py); c.stroke(); c.lineCap = "butt";
-        c.save(); c.shadowColor = C.sand; c.shadowBlur = 10; c.beginPath(); c.arc(px, py, 6.5, 0, 6.283); c.fillStyle = C.sand; c.fill(); c.restore();
-        // control force arrow
-        var fa = F / 30 * 40;
-        if (Math.abs(fa) > 2) {
-          c.strokeStyle = C.tealLight; c.lineWidth = 2.2; c.beginPath(); c.moveTo(cx, track + 30); c.lineTo(cx + fa, track + 30);
-          c.lineTo(cx + fa - Math.sign(fa) * 6, track + 26); c.moveTo(cx + fa, track + 30); c.lineTo(cx + fa - Math.sign(fa) * 6, track + 34); c.stroke();
-        }
-        if (push > 0) {
-          var hx = px - pushDir * 34, hy = py;
-          c.strokeStyle = rgba("#e07a5f", Math.min(1, push * 2)); c.lineWidth = 2.5;
-          c.beginPath(); c.moveTo(hx, hy); c.lineTo(px - pushDir * 10, hy); c.stroke();
-          label(c, "push", hx, hy - 8, f * 0.8, rgba("#e07a5f", Math.min(1, push * 2)), "center", 600);
-        }
-        // neural network (right): inputs = state, hidden layer, output = force
-        var nx0 = w * 0.74, nx1 = w * 0.86, nx2 = w * 0.96, ny0 = f + 30, ny1 = h * 0.62;
-        var inp = [s[0] / 2, s[1] / 3, s[2] * 3, s[3] / 2], hid = W1.map(function (row) { var z = 0; for (var k = 0; k < 4; k++) z += row[k] * inp[k]; return Math.tanh(z); });
-        function ys(n, k) { return ny0 + (ny1 - ny0) * (k + 0.5) / n; }
-        for (var a = 0; a < 4; a++) for (var b = 0; b < 6; b++) {
-          var st = Math.min(1, Math.abs(W1[b][a] * inp[a]));
-          c.strokeStyle = rgba(C.tealLight, 0.08 + 0.6 * st); c.lineWidth = 1; c.beginPath(); c.moveTo(nx0, ys(4, a)); c.lineTo(nx1, ys(6, b)); c.stroke();
-        }
-        for (b = 0; b < 6; b++) { c.strokeStyle = rgba(C.sand, 0.1 + 0.6 * Math.abs(hid[b])); c.beginPath(); c.moveTo(nx1, ys(6, b)); c.lineTo(nx2, ys(1, 0)); c.stroke(); }
-        inp.forEach(function (v, k) { c.beginPath(); c.arc(nx0, ys(4, k), 4.5, 0, 6.283); c.fillStyle = rgba(C.tealLight, 0.3 + 0.7 * Math.min(1, Math.abs(v))); c.fill(); });
-        hid.forEach(function (v, k) { c.beginPath(); c.arc(nx1, ys(6, k), 4.5, 0, 6.283); c.fillStyle = rgba(C.sand, 0.25 + 0.75 * Math.abs(v)); c.fill(); });
-        c.beginPath(); c.arc(nx2, ys(1, 0), 6, 0, 6.283); c.fillStyle = C.silt; c.fill();
-        label(c, "neural-network controller", (nx0 + nx2) / 2, ny0 - 10, f * 0.8, rgba(C.foam, 0.7), "center", 600);
-        label(c, "state → force", (nx0 + nx2) / 2, ny1 + f * 0.9, f * 0.75, rgba(C.foam, 0.5), "center");
-        // Lyapunov function V(t)
-        var vx0 = w * 0.72, vx1 = w - 12, vy0 = h * 0.74, vy1 = h - 10, vmax = 30;
-        c.strokeStyle = rgba(C.foam, 0.2); c.lineWidth = 1; c.beginPath(); c.moveTo(vx0, vy0); c.lineTo(vx0, vy1); c.lineTo(vx1, vy1); c.stroke();
-        c.beginPath();
-        V.forEach(function (v, k) { var x = vx0 + (vx1 - vx0) * k / 259, y = vy1 - (vy1 - vy0) * Math.min(1, v / vmax); if (k) c.lineTo(x, y); else c.moveTo(x, y); });
-        c.strokeStyle = C.sand; c.lineWidth = 1.6; c.stroke();
-        label(c, "Lyapunov V(t)", vx0 + 4, vy0 + f * 0.6, f * 0.75, rgba(C.foam, 0.6));
-        label(c, "Balancing an inverted pendulum", 14, f + 6, f, C.sand, "left", 600);
-        label(c, "a learned controller; V falls after every push", 14, 2 * f + 12, f * 0.85, rgba(C.foam, 0.7));
+        var f = fs(w), sc = Math.floor(t / SCENE) % 3, T = t % SCENE, fade = Math.min(1, T / 0.6, (SCENE - T) / 0.6);
+        c.save(); c.globalAlpha = Math.max(0, fade);
+        if (sc === 0) scene1(c, w, h, f, T); else if (sc === 1) scene2(c, w, h, f, T); else scene3(c, w, h, f, t, this._dt || 0.016);
+        label(c, TITLES[sc][0], 14, f + 6, f, C.sand, "left", 700);
+        label(c, TITLES[sc][1], 14, 2 * f + 12, f * 0.85, rgba(C.foam, 0.72));
+        c.restore();
+        for (var i = 0; i < 3; i++) { c.beginPath(); c.arc(w - 40 + i * 12, f + 2, 3.5, 0, 6.283); c.fillStyle = i === sc ? C.sand : rgba(C.foam, 0.25); c.fill(); }
       }
     };
   }
