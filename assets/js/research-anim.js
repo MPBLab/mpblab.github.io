@@ -6,10 +6,10 @@
  *   evolution-equations       Burgers equation: a smooth wave steepening into a shock, drawn as a 3D space-time surface
  *   mathematical-biology      nerve impulses travelling along an axon (FitzHugh-Nagumo cable), drawn as a 3D surface
  *   relativistic-astrophysics an accretion disc around a compact star, with Doppler brightening and a lensed far side
- *   control-systems           a controlled pendulum: trajectories flow down Lyapunov level sets to rest
+ *   control-systems           a deep neural network: signals flowing from the inputs through hidden layers to the outputs
  *
- * Colours follow the site's "Bore" palette. Animations run only while visible and
- * show a still frame for visitors who prefer reduced motion.
+ * Colours follow the site's "Bore" palette. Each animation rests on a still frame and plays
+ * only while the mouse is over its card or a finger is held on it.
  */
 (function () {
   "use strict";
@@ -386,11 +386,15 @@
     "relativistic-astrophysics": astro, "control-systems": control
   };
 
+  // moment (in seconds) shown while an animation rests: the epidemic run complete,
+  // the network with every neuron lit
+  var STILL = { "mathematical-biology": 11, "control-systems": 6.5 };
+
   var scenes = [];
   document.querySelectorAll("canvas[data-anim]").forEach(function (cv) {
     var make = MAKERS[cv.getAttribute("data-anim")];
     if (!make || !cv.getContext) return;
-    scenes.push({ cv: cv, ctx: cv.getContext("2d"), sim: make(), visible: false, w: 0, h: 0 });
+    scenes.push({ cv: cv, ctx: cv.getContext("2d"), sim: make(), active: false, w: 0, h: 0 });
   });
   if (!scenes.length) return;
 
@@ -406,30 +410,46 @@
   }
   scenes.forEach(function (s) {
     size(s);
-    if (reduce) for (var i = 0; i < 150; i++) s.sim.step(1 / 30);   // a representative still frame
+    var secs = STILL[s.cv.getAttribute("data-anim")] || 5;   // start on a representative still frame
+    for (var i = 0; i < secs * 30; i++) s.sim.step(1 / 30);
     paint(s);
   });
 
+  // Each animation plays only while the mouse is over its card, or a finger is held on it;
+  // otherwise it rests on a still frame. Only one runs at a time, so scrolling stays smooth.
   if (!reduce) {
-    if ("IntersectionObserver" in window) {
-      var io = new IntersectionObserver(function (entries) {
-        entries.forEach(function (e) { scenes.forEach(function (s) { if (s.cv === e.target) s.visible = e.isIntersecting; }); });
-      }, { rootMargin: "0px", threshold: 0.15 });
-      scenes.forEach(function (s) { io.observe(s.cv); });
-    } else { scenes.forEach(function (s) { s.visible = true; }); }
-    // Keep scrolling smooth: animations pause while the page is being scrolled and
-    // resume shortly after; otherwise they draw at most 30 frames per second.
-    var last = null, lastDraw = 0, scrolling = false, scrollTimer = null;
+    var last = null, lastDraw = 0, running = false, scrolling = false, scrollTimer = null;
+    function loop(ts) {
+      var any = scenes.some(function (s) { return s.active; });
+      if (!any) { running = false; last = null; return; }
+      requestAnimationFrame(loop);
+      if (document.hidden || scrolling || ts - lastDraw < 32) return;
+      var dt = last === null ? 0 : Math.min(0.05, (ts - last) / 1000); last = ts; lastDraw = ts;
+      scenes.forEach(function (s) { if (s.active) { s.sim.step(dt); paint(s); } });
+    }
+    function setActive(s, on) {
+      if (on) scenes.forEach(function (o) { o.active = o === s; }); else s.active = false;
+      if (on && !running) { running = true; last = null; requestAnimationFrame(loop); }
+    }
     window.addEventListener("scroll", function () {
       scrolling = true; clearTimeout(scrollTimer);
       scrollTimer = setTimeout(function () { scrolling = false; last = null; }, 180);
     }, { passive: true });
-    (function frame(ts) {
-      requestAnimationFrame(frame);
-      if (document.hidden || scrolling || ts - lastDraw < 32) return;
-      var dt = last === null ? 0 : Math.min(0.05, (ts - last) / 1000); last = ts; lastDraw = ts;
-      scenes.forEach(function (s) { if (s.visible) { s.sim.step(dt); paint(s); } });
-    })(performance.now());
+    scenes.forEach(function (s) {
+      var box = s.cv.closest(".card, .field-tile, .fig, .pub-card") || s.cv.parentElement;
+      box.classList.add("anim-host");
+      if (window.PointerEvent) {                         // mouse or pen only; touch is handled below
+        box.addEventListener("pointerenter", function (e) { if (e.pointerType !== "touch") setActive(s, true); });
+        box.addEventListener("pointerleave", function (e) { if (e.pointerType !== "touch") setActive(s, false); });
+      } else {
+        box.addEventListener("mouseenter", function () { setActive(s, true); });
+        box.addEventListener("mouseleave", function () { setActive(s, false); });
+      }
+      box.addEventListener("touchstart", function () { setActive(s, true); }, { passive: true });
+      box.addEventListener("touchend", function () { setActive(s, false); }, { passive: true });
+      box.addEventListener("touchcancel", function () { setActive(s, false); }, { passive: true });
+      s.cv.addEventListener("contextmenu", function (e) { e.preventDefault(); });   // long-press menu would stop it
+    });
   }
 
   var timer;
