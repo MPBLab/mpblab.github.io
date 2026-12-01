@@ -14,7 +14,7 @@ points:
   - Matching models to observed masses and radii, such as NICER data
 blurb: >-
   Models of neutron stars and gravastars in general relativity, tested against observations.
-anim_caption: "Gas swirls round a compact object; gravity bends light from the far side of the disc over the top."
+anim_caption: "Two compact stars spiral together; tides stretch each one while gravitational waves carry energy away."
 ---
 
 Neutron stars and other compact objects are so dense that Newtonian gravity
@@ -48,5 +48,5 @@ $$
 
 <figure class="fig">
   <div class="fig__anim" aria-hidden="true"><canvas data-anim="relativistic-astrophysics"></canvas></div>
-  <figcaption><span class="fig__num">Figure 1.</span> An accretion disc around a compact object, seen almost edge-on. Gas orbits at the Keplerian rate, so the inner rings swirl fastest and are hottest; the side moving towards us looks brighter (Doppler beaming); and light from the far side of the disc is bent by gravity over the top of the dark centre, as in images of black holes. The animation is computed live in your browser.</figcaption>
+  <figcaption><span class="fig__num">Figure 1.</span> Two compact stars spiralling towards each other, each drawn as a cut-away with a dense core and a thin shell, as in gravastar-like models. The tidal field of the companion stretches each star towards the other; how much it stretches is measured by the tidal Love number, the quantity behind the tidal deformability $\Lambda$ that gravitational-wave detectors constrain. The two-armed spiral is the gravitational radiation, and the chirp along the bottom is its signal, rising in frequency and amplitude until the merger. The animation is computed live in your browser.</figcaption>
 </figure>

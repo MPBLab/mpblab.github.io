@@ -16,7 +16,7 @@ points:
   - Thresholds, stability and the effect of interventions
 blurb: >-
   Models of how COVID-19, dengue and tuberculosis spread in Bangladesh, and of how neurons fire.
-anim_caption: "Nerve impulses fire and travel along an axon (FitzHugh–Nagumo model). Time runs from back to front."
+anim_caption: "SEIR model: people move from susceptible to exposed, infectious and recovered, and the curves follow the outbreak."
 ---
 
 Living systems change over time: infections spread through a community,
