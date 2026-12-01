@@ -16,7 +16,7 @@ points:
   - Thresholds, stability and the effect of interventions
 blurb: >-
   Models of how COVID-19, dengue and tuberculosis spread in Bangladesh, and of how neurons fire.
-anim_caption: "An epidemic spreading through a population: susceptible, infected, recovered."
+anim_caption: "An epidemic spreading person to person; the curves track susceptible, infected and recovered."
 ---
 
 Living systems change over time: infections spread through a community,
