@@ -15,7 +15,7 @@
   "use strict";
 
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var BG = "#0f1e3d";
+  var BG = "#1b3336";
 
   function rgba(hex, a) {
     var n = parseInt(hex.slice(1), 16);

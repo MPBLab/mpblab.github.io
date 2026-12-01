@@ -1,7 +1,7 @@
 ---
 layout: default
 ---
-{% assign bg = page.banner | default: site.banner | default: "waves" %}
+{% assign bg = page.banner | default: site.banner | default: "bore" %}
 {% assign leader = site.data.people.leader %}
 <section class="hero banner bg-{{ bg }}">
   <div class="container hero__inner">
@@ -16,6 +16,7 @@ layout: default
       <a class="btn btn--primary" href="{{ '/research/' | relative_url }}">Explore our research</a>
       <a class="btn btn--outline" href="{{ '/publications/' | relative_url }}">See our publications</a>
     </p>
+    <p class="hero__caption">Background: a tidal bore running up the Meghna estuary, seen from above. It is an undular bore, the kind of wave the lab solves with the Korteweg–de Vries–Burgers equation.</p>
   </div>
 </section>
 

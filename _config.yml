@@ -20,10 +20,9 @@ address:
   - "Chittagong University of Engineering & Technology (CUET)"
   - "Chattogram 4349, Bangladesh"
 
-# Banner background shown at the top of every page.
-# Choose one of: waves, plasma, orbits, contours
-# (a single page can use a different one with  banner: plasma  in its front matter)
-banner: waves
+# Banner background shown at the top of every page: a tidal bore on the
+# Meghna estuary (assets/img/bg/bore.webp). Every banner uses it.
+banner: bore
 
 # Contact email for the lab. Leave empty ("") to hide it on the site.
 email: ""
