@@ -13,7 +13,7 @@ points:
   - Secured state estimation and tracking control under deception attacks
 blurb: >-
   Keeping nonlinear and fractional-order systems stable using Lyapunov theory and neural networks.
-anim_caption: "Controlled trajectories settle to equilibrium across Lyapunov level sets."
+anim_caption: "A neural-network controller balances an inverted pendulum; its Lyapunov function falls after every push."
 ---
 
 Many engineered and natural systems are nonlinear and have memory. Keeping
@@ -45,5 +45,5 @@ Finding such a $$V$$ is hard for complex systems; neural networks can learn it.
 
 <figure class="fig">
   <div class="fig__anim" aria-hidden="true"><canvas data-anim="control-systems"></canvas></div>
-  <figcaption><span class="fig__num">Figure 1.</span> Phase portrait of a pendulum with damping control, $\dot\theta = \omega$, $\dot\omega = -\sin\theta - k\omega$. Every trajectory (light trails) flows down the level sets of the Lyapunov function $V = 1 - \cos\theta + \tfrac12\omega^2$ (shaded bands) to a stable rest point (gold). The animation is computed live in your browser.</figcaption>
+  <figcaption><span class="fig__num">Figure 1.</span> A neural-network controller balancing an inverted pendulum on a cart. The network reads the state (cart position and speed, pole angle and angular speed) and returns a force; after every push the Lyapunov function $V = x^{\mathsf T} P x$ of the closed loop falls back towards zero, which is what proves the controller stabilises the system. The animation is computed live in your browser.</figcaption>
 </figure>
