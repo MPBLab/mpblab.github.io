@@ -37,9 +37,10 @@
     c.lineWidth = width * 6; c.stroke(); c.lineWidth = width * 2.6; c.stroke(); c.restore();
     c.strokeStyle = color; c.lineWidth = width; c.stroke();
   }
-  function orb(c, x, y, r, color, a) {             // a soft halo: two translucent discs (cheap to draw)
-    c.fillStyle = rgba(color, a * 0.16); c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill();
-    c.fillStyle = rgba(color, a * 0.3); c.beginPath(); c.arc(x, y, r * 0.5, 0, 6.283); c.fill();
+  function orb(c, x, y, r, color, a) {             // a soft glowing dot
+    var g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, rgba(color, a)); g.addColorStop(0.35, rgba(color, a * 0.45)); g.addColorStop(1, rgba(color, 0));
+    c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill();
   }
   function motes(n) {                               // slow drifting specks of light behind a scene
     var m = []; for (var i = 0; i < n; i++) m.push({ x: Math.random(), y: Math.random(), v: rnd(0.004, 0.018), r: rnd(0.6, 1.8), p: rnd(0, 6.28) });
@@ -65,20 +66,29 @@
     // with only a small phase shift (as in head-on collisions found with the PLK method).
     // Top: u(x) now, with dashed outlines of a moment ago. Bottom: the whole collision as a
     // space-time picture (x across, time down), with a line marking the current time.
-    var A = 3, W = 1.6, L = 14, vel = 3, T = 9.4, shift = 1.1, t = 0, hold = 0, buf = null, bw = 0, bh = 0;
+    var A = 3, W = 1.6, L = 14, vel = 3, T = 9.4, shift = 1.1, t = 0, hold = 0, buf = null, bw = 0, bh = 0, dust = motes(34);
     function pos(tt) {
       var s0 = 0.5 * (1 + Math.tanh((tt - L / vel) * 2.2)) * shift;
       return [-L + vel * tt - s0, L - vel * tt + s0];
     }
     function bump(x, x0) { var q = Math.cosh((x - x0) / W); return A / (q * q); }
     function u(x, tt) { var p = pos(tt); return bump(x, p[0]) + bump(x, p[1]); }
+    var SC = [[0, [16, 36, 44]], [0.25, [24, 92, 120]], [0.5, [60, 205, 185]], [0.75, [255, 195, 94]], [1, [255, 246, 228]]];
+    function stc(v) {
+      for (var k = 1; k < SC.length; k++) if (v <= SC[k][0]) {
+        var a = SC[k - 1], b = SC[k], f = (v - a[0]) / (b[0] - a[0]);
+        return [a[1][0] + (b[1][0] - a[1][0]) * f, a[1][1] + (b[1][1] - a[1][1]) * f, a[1][2] + (b[1][2] - a[1][2]) * f];
+      }
+      return SC[SC.length - 1][1];
+    }
     return {
-      step: function (dt) { if (t >= T) { hold += dt; if (hold > 0.8) { hold = 0; t = 0; } return; } t = Math.min(T, t + dt); },
+      step: function (dt) { dust.step(dt); if (t >= T) { hold += dt; if (hold > 0.8) { hold = 0; t = 0; } return; } t = Math.min(T, t + dt); },
       draw: function (c, w, h) {
         var f = fs(w), x0 = 14 + f * 1.6, x1 = w - 14 - f * 0.8;
         var yt = f * 2.4 + 8, yb = h * 0.56, s0 = h * 0.64, s1 = h - 10;
         function X(x) { return x0 + (x1 - x0) * (x + 20) / 40; }
         function Y(v) { return yb - (yb - yt) * v / 7; }
+        dust.draw(c, w, h, V.aqua);
         // axes and grid
         c.lineWidth = 1;
         [2, 4, 6].forEach(function (v) {
@@ -91,18 +101,26 @@
         label(c, "u", x0 - 6, yt - 4, f * 0.85, rgba(C.foam, 0.7), "right", 600);
         label(c, "x", x1, yb - 5, f * 0.85, rgba(C.foam, 0.7), "right", 600);
         // dashed outlines a moment ago
-        var pp = pos(Math.max(0, t - 0.45)), col = [C.tealLight, "#d9a441"], n = Math.min(220, Math.round((x1 - x0) / 2)), i, x;
+        var pp = pos(Math.max(0, t - 0.45)), col = [V.aqua, V.gold], n = Math.min(220, Math.round((x1 - x0) / 2)), i, x;
         c.setLineDash([4, 4]); c.lineWidth = 1.3;
         for (var k = 0; k < 2; k++) {
           c.beginPath();
           for (i = 0; i <= n; i++) { x = -20 + 40 * i / n; var yy = Y(bump(x, pp[k])); if (i) c.lineTo(X(x), yy); else c.moveTo(X(x), yy); }
-          c.strokeStyle = rgba(col[k], 0.7); c.stroke();
+          c.strokeStyle = rgba(col[k], 0.85); c.stroke();
         }
         c.setLineDash([]);
         // the wave now
         c.beginPath();
         for (i = 0; i <= n; i++) { x = -20 + 40 * i / n; var y = Y(u(x, t)); if (i) c.lineTo(X(x), y); else c.moveTo(X(x), y); }
-        c.strokeStyle = C.foam; c.lineWidth = 2.2; c.stroke();
+        var lg = c.createLinearGradient(x0, 0, x1, 0);
+        lg.addColorStop(0, V.aqua); lg.addColorStop(0.5, V.ice); lg.addColorStop(1, V.gold);
+        glow(c, lg, 2.4, rgba(V.gold, 0.16));
+        // glowing crests
+        var pc = pos(t);
+        c.save(); c.globalCompositeOperation = "lighter";
+        if (Math.abs(pc[1] - pc[0]) > 2.5) { orb(c, X(pc[0]), Y(u(pc[0], t)), 22, V.aqua, 0.8); orb(c, X(pc[1]), Y(u(pc[1], t)), 22, V.gold, 0.8); }
+        else orb(c, X((pc[0] + pc[1]) / 2), Y(u((pc[0] + pc[1]) / 2, t)), 34, V.ice, 0.9);
+        c.restore();
         // direction arrows over the two pulses (until they meet)
         var p = pos(t), apart = Math.abs(p[1] - p[0]) > 4.5;
         if (apart) [[p[0], 1, col[0]], [p[1], -1, col[1]]].forEach(function (q) {
@@ -117,7 +135,7 @@
           var bc = buf.getContext("2d"), img = bc.createImageData(BW, BH), d = img.data;
           for (var r = 0; r < BH; r++) for (var q2 = 0; q2 < BW; q2++) {
             var v = Math.min(1, u(-20 + 40 * q2 / (BW - 1), T * r / (BH - 1)) / (1.6 * A)), o = 4 * (r * BW + q2);
-            d[o] = 22 + (232 - 22) * v; d[o + 1] = 41 + (240 - 41) * v; d[o + 2] = 43 + (236 - 43) * v; d[o + 3] = 255;
+            var cc = stc(v); d[o] = cc[0]; d[o + 1] = cc[1]; d[o + 2] = cc[2]; d[o + 3] = 255;
           }
           bc.putImageData(img, 0, 0);
         }
@@ -132,10 +150,10 @@
         c.setLineDash([]);
         // current time
         var ty = s0 + (s1 - s0) * t / T;
-        c.strokeStyle = C.foam; c.lineWidth = 1.4; c.beginPath(); c.moveTo(x0, ty); c.lineTo(x1, ty); c.stroke();
+        c.beginPath(); c.moveTo(x0, ty); c.lineTo(x1, ty); glow(c, V.ice, 1.4, rgba(V.aqua, 0.14));
         c.fillStyle = C.foam; c.beginPath(); c.moveTo(x0 - 1, ty - 5); c.lineTo(x0 + 7, ty); c.lineTo(x0 - 1, ty + 5); c.closePath(); c.fill();
         label(c, "t", x0 - 6, s0 + f * 0.8, f * 0.85, rgba(C.foam, 0.7), "right", 600);
-        label(c, "Head-on collision of two solitons", 14, f + 6, f, C.sand, "left", 600);
+        label(c, "Head-on collision of two solitons", 14, f + 6, f, V.gold, "left", 600);
         label(c, "t = " + t.toFixed(1), w - 14, f + 6, f * 0.85, rgba(C.foam, 0.65), "right");
       }
     };
@@ -190,7 +208,7 @@
     return {
       step: function (dt) { T += dt; },
       draw: function (c, w, h) {
-        nx = w < 520 ? 36 : 46; ny = w < 520 ? 16 : 20;          // lighter mesh on phones
+        nx = w < 520 ? 40 : 54; ny = w < 520 ? 18 : 24;          // lighter mesh on phones
         var f = fs(w), m = mOf(T), K = ellK(m), az = 0.5 + 0.12 * Math.sin(T * 0.25), el = 0.62;
         var ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el);
         var sc = Math.min(w * 0.62, h * 1.05), ox = w * 0.5, oy = h * 0.66;
@@ -256,7 +274,7 @@
     // SEIR model, fractions of the population: S' = -beta S I, E' = beta S I - sigma E, I' = sigma E - gamma I, R' = gamma I.
     // Each run uses a different basic reproduction number R0 = beta / gamma; earlier runs stay faint for comparison.
     var R0s = [2.5, 3.5, 5.0], run = 0, sigma = 1 / 3, gamma = 1 / 5, D = 120, steps = 600, day = 0, hold = 0, sols = [];
-    var COL = [C.tealLight, "#d9a441", C.sand, rgba(C.foam, 0.75)], NAMES = ["Susceptible", "Exposed", "Infectious", "Recovered"];
+    var COL = [V.aqua, V.gold, V.coral, "#b9c7ff"], NAMES = ["Susceptible", "Exposed", "Infectious", "Recovered"];
     function solve(R0) {
       var beta = R0 * gamma, S = 0.999, E = 0, I = 0.001, R = 0, dt = D / steps, out = [];
       for (var k = 0; k <= steps; k++) {
@@ -290,20 +308,22 @@
           if (r === run) continue;
           c.beginPath();
           sols[r].forEach(function (v, k) { var x = X(k * D / steps), y = Y(v[2]); if (k) c.lineTo(x, y); else c.moveTo(x, y); });
-          c.strokeStyle = rgba(C.sand, 0.16); c.lineWidth = 1.2; c.stroke();
+          c.strokeStyle = rgba(V.coral, 0.22); c.lineWidth = 1.2; c.stroke();
         }
         var sol = sols[run], kmax = Math.round(day / D * steps), tags = [];
         // shaded infectious area
         c.beginPath(); c.moveTo(X(0), Y(0));
         for (var k = 0; k <= kmax; k++) c.lineTo(X(k * D / steps), Y(sol[k][2]));
         c.lineTo(X(kmax * D / steps), Y(0)); c.closePath();
-        c.fillStyle = rgba(C.sand, 0.12); c.fill();
+        var ig = c.createLinearGradient(0, y0, 0, y1); ig.addColorStop(0, rgba(V.coral, 0.45)); ig.addColorStop(1, rgba(V.coral, 0.04));
+        c.fillStyle = ig; c.fill();
         for (var q = 0; q < 4; q++) {
           c.beginPath();
           for (k = 0; k <= kmax; k++) { var x = X(k * D / steps), y = Y(sol[k][q]); if (k) c.lineTo(x, y); else c.moveTo(x, y); }
-          c.strokeStyle = COL[q]; c.lineWidth = q === 2 ? 2.6 : 1.8; c.stroke();
+          glow(c, COL[q], q === 2 ? 2.8 : 2, rgba(COL[q], q === 2 ? 0.2 : 0.1));
           var ex = X(kmax * D / steps), ey = Y(sol[kmax][q]);
-          c.beginPath(); c.arc(ex, ey, 3, 0, 6.283); c.fillStyle = COL[q]; c.fill();
+          c.save(); c.globalCompositeOperation = "lighter"; orb(c, ex, ey, 14, COL[q], 0.8); c.restore();
+          c.beginPath(); c.arc(ex, ey, 3.2, 0, 6.283); c.fillStyle = "#ffffff"; c.fill();
           tags.push({ x: ex, ty: ey + f * 0.35, col: COL[q], text: NAMES[q] });
         }
         tags.sort(function (p, q2) { return q2.ty - p.ty; });            // bottom first, push upwards
@@ -314,10 +334,10 @@
         var pk = 0; for (k = 1; k <= steps; k++) if (sol[k][2] > sol[pk][2]) pk = k;
         if (kmax > pk + 4) {
           var px = X(pk * D / steps), py = Y(sol[pk][2]);
-          c.setLineDash([3, 4]); c.strokeStyle = rgba(C.sand, 0.5); c.beginPath(); c.moveTo(px, py); c.lineTo(px, y1); c.stroke(); c.setLineDash([]);
-          label(c, "peak: day " + Math.round(pk * D / steps) + ", " + Math.round(sol[pk][2] * 100) + "% infectious", px + 6, py - 8, f * 0.8, C.sand, "left", 600);
+          c.setLineDash([3, 4]); c.strokeStyle = rgba(V.coral, 0.6); c.beginPath(); c.moveTo(px, py); c.lineTo(px, y1); c.stroke(); c.setLineDash([]);
+          label(c, "peak: day " + Math.round(pk * D / steps) + ", " + Math.round(sol[pk][2] * 100) + "% infectious", px + 6, py - 8, f * 0.8, V.coral, "left", 600);
         }
-        label(c, "SEIR epidemic model", 14, f + 6, f, C.sand, "left", 600);
+        label(c, "SEIR epidemic model", 14, f + 6, f, V.gold, "left", 600);
         label(c, "R₀ = " + R0s[run].toFixed(1) + "   (faint lines: other R₀ values)", 14, 2 * f + 12, f * 0.85, rgba(C.foam, 0.72));
         label(c, "day " + Math.floor(day), w - 14, f + 6, f * 0.9, rgba(C.foam, 0.65), "right");
       }
@@ -347,17 +367,24 @@
         [0, Math.PI].forEach(function (off, i) {
           var sx = cx + Math.cos(a + off) * d * S * 0.62, sy = cy + Math.sin(a + off) * d * S * 0.62 * 0.92;
           c.save(); c.translate(sx, sy); c.rotate(a + off);
+          var g = c.createRadialGradient(0, 0, 0, 0, 0, R * 3.2);
+          g.addColorStop(0, rgba(V.gold, 0.7)); g.addColorStop(0.3, rgba(V.coral, 0.25)); g.addColorStop(1, rgba(V.coral, 0));
+          c.globalCompositeOperation = "lighter";
+          c.fillStyle = g; c.beginPath(); c.ellipse(0, 0, R * 3.2 * (1 + eps), R * 3.2 * (1 - eps / 2), 0, 0, 6.283); c.fill();
+          c.globalCompositeOperation = "source-over";
           c.beginPath(); c.ellipse(0, 0, R * (1 + eps), R * (1 - eps / 2), 0, 0, 6.283);
-          c.fillStyle = i ? "#2f6463" : "#34706b"; c.fill();
+          c.fillStyle = i ? "#1d7d86" : "#23908f"; c.fill();
           c.beginPath(); c.ellipse(0, 0, R * 0.62 * (1 + eps), R * 0.62 * (1 - eps / 2), 0, 0, 6.283);
-          c.fillStyle = C.sand; c.fill();                                           // de Sitter-like core
+          var cg = c.createRadialGradient(0, 0, 0, 0, 0, R * 0.62); cg.addColorStop(0, "#ffffff"); cg.addColorStop(0.5, V.gold); cg.addColorStop(1, V.coral);
+          c.fillStyle = cg; c.fill();                                           // de Sitter-like core
           c.lineWidth = 1.6; c.strokeStyle = C.foam;                           // thin shell
           c.beginPath(); c.ellipse(0, 0, R * 0.8 * (1 + eps), R * 0.8 * (1 - eps / 2), 0, 0, 6.283); c.stroke();
           c.restore();
         });
-        if (flash > 0) {                                                   // merger: a ring spreading out
-          c.strokeStyle = rgba(C.foam, Math.max(0, 0.8 * (1 - flash / 2.2))); c.lineWidth = 1.5;
-          c.beginPath(); c.arc(cx, cy, S * (0.1 + flash * 0.8), 0, 6.283); c.stroke();
+        if (flash > 0) {
+          var fl = c.createRadialGradient(cx, cy, 0, cx, cy, S * (0.3 + flash));
+          fl.addColorStop(0, rgba("#ffffff", Math.max(0, 1 - flash / 2.2))); fl.addColorStop(0.4, rgba(V.gold, 0.5 * Math.max(0, 1 - flash / 2.2))); fl.addColorStop(1, rgba(V.coral, 0));
+          c.fillStyle = fl; c.fillRect(0, 0, w, h);
         }
         // chirp
         var y0 = h - 22, amp = 14;
@@ -365,11 +392,11 @@
         if (hist.length > 1) {
           c.beginPath();
           hist.forEach(function (q, i) { var x = 14 + (w - 28) * q[0] / tc, y = y0 - amp * 0.35 * q[1]; if (i) c.lineTo(x, y); else c.moveTo(x, y); });
-          c.strokeStyle = C.sand; c.lineWidth = 1.4; c.stroke();
+          glow(c, V.gold, 1.6, rgba(V.gold, 0.14));
         }
-        label(c, "Two compact stars, stretched by each other's tides", 14, f + 6, f, C.sand, "left", 600);
+        label(c, "Two compact stars, stretched by each other's tides", 14, f + 6, f, V.gold, "left", 600);
         label(c, "core and shell shown; the stretch is set by the tidal Love number", 14, 2 * f + 12, f * 0.85, rgba(C.foam, 0.7));
-        label(c, "gravitational-wave chirp", w - 14, y0 - amp - 4, f * 0.8, rgba(C.sand, 0.85), "right");
+        label(c, "gravitational-wave chirp", w - 14, y0 - amp - 4, f * 0.8, rgba(V.gold, 0.9), "right");
       }
     };
   }
@@ -421,9 +448,11 @@
         for (l = 0; l < L; l++) for (i = 0; i < sizes[l]; i++) {
           var reached = l === 0 || lw >= l, a = reached ? Math.abs(act[l][i]) : 0, r = Math.max(4, Math.min(9, h / 34));
           var nc = l === 0 ? V.aqua : (l === L - 1 ? V.coral : V.gold);
-          if (a > 0.05) orb(c, X(l), Y(l, i), r * 3, nc, 0.6 * a);
+          if (a > 0.05) { c.save(); c.globalCompositeOperation = "lighter"; orb(c, X(l), Y(l, i), r * 3.4, nc, 0.55 * a); c.restore(); }
           c.beginPath(); c.arc(X(l), Y(l, i), r, 0, 6.283);
-          c.fillStyle = rgba(nc, 0.25 + 0.75 * a); c.fill();
+          var ng = c.createRadialGradient(X(l) - r * 0.3, Y(l, i) - r * 0.3, 0, X(l), Y(l, i), r);
+          ng.addColorStop(0, rgba("#ffffff", 0.25 + 0.75 * a)); ng.addColorStop(1, rgba(nc, 0.25 + 0.75 * a));
+          c.fillStyle = ng; c.fill();
           c.lineWidth = 1.2; c.strokeStyle = rgba(nc, 0.6); c.stroke();
         }
         var f = fs(w);
@@ -442,8 +471,6 @@
   // moment (in seconds) shown while an animation rests: the epidemic run complete,
   // the network with every neuron lit
   var STILL = { "mathematical-biology": 11, "control-systems": 6.5, "plasma-waves": 2 };
-  // time between frames (ms): 25 fps, and 20 fps for the 3D surface, which is the heaviest to draw
-  var BASE_MS = { "evolution-equations": 50 };
 
   /* ---------- Engine ----------
    * Where the browser supports it (OffscreenCanvas), every animation is computed and drawn in a
@@ -453,8 +480,7 @@
    */
   function makeScene(canvas, slug) {
     var make = MAKERS[slug]; if (!make) return null;
-    var base = BASE_MS[slug] || 40;
-    var sc = { cv: canvas, ctx: canvas.getContext("2d"), sim: make(), slug: slug, visible: false, w: 0, h: 0, base: base, interval: base, lastPaint: 0 };
+    var sc = { cv: canvas, ctx: canvas.getContext("2d"), sim: make(), slug: slug, visible: false, w: 0, h: 0, interval: 33, lastPaint: 0 };
     if (!sc.ctx) return null;
     var secs = STILL[slug] || 5;                                  // start on a representative frame
     for (var i = 0; i < secs * 30; i++) sc.sim.step(1 / 30);
@@ -467,8 +493,13 @@
   }
   function paint(s) {
     if (!s.w || !s.h) return;
+    if (!s.bg) {
+      var g = s.ctx.createRadialGradient(s.w * 0.5, s.h * 0.42, 0, s.w * 0.5, s.h * 0.5, Math.max(s.w, s.h) * 0.75);
+      g.addColorStop(0, "#1f4447"); g.addColorStop(0.6, BG); g.addColorStop(1, "#0c1a1c");
+      s.bg = g;
+    }
     s.ctx.lineJoin = "round";
-    s.ctx.fillStyle = BG; s.ctx.fillRect(0, 0, s.w, s.h);
+    s.ctx.fillStyle = s.bg; s.ctx.fillRect(0, 0, s.w, s.h);
     s.sim.draw(s.ctx, s.w, s.h);
   }
   // Draw the visible scenes that are due. Each aims for 30 fps; a scene that is slow to draw on
@@ -484,7 +515,7 @@
       var t0 = performance.now();
       s.sim.step(dt); paint(s);
       var cost = performance.now() - t0;
-      s.interval = Math.max(s.base, Math.min(150, s.interval * 0.9 + cost * 5 * 0.1));
+      s.interval = Math.max(33, Math.min(120, s.interval * 0.9 + cost * 4 * 0.1));
     });
   }
 
@@ -518,7 +549,7 @@
   /* ----- on the page ----- */
   var canvases = Array.prototype.slice.call(document.querySelectorAll("canvas[data-anim]"));
   if (!canvases.length) return;
-  function dprNow() { return Math.min(window.devicePixelRatio || 1, 1.25); }
+  function dprNow() { return Math.min(window.devicePixelRatio || 1, 1.5); }
   function offscreenOK() {
     try {
       return !!(window.Worker && window.OffscreenCanvas && HTMLCanvasElement.prototype.transferControlToOffscreen &&
