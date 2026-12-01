@@ -16,7 +16,7 @@ points:
   - Thresholds, stability and the effect of interventions
 blurb: >-
   Models of how COVID-19, dengue and tuberculosis spread in Bangladesh, and of how neurons fire.
-anim_caption: "SEIR model: people move from susceptible to exposed, infectious and recovered, and the curves follow the outbreak."
+anim_caption: "SEIR model: susceptible, exposed, infectious and recovered over time, for R₀ = 2.5, 3.5 and 5 in turn."
 ---
 
 Living systems change over time: infections spread through a community,
