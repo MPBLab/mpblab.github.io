@@ -14,7 +14,7 @@ points:
   - Matching models to observed masses and radii, such as NICER data
 blurb: >-
   Models of neutron stars and gravastars in general relativity, tested against observations.
-anim_caption: "Light rays bend around a compact star; rays passing too close are captured."
+anim_caption: "Gas swirls round a compact object; gravity bends light from the far side of the disc over the top."
 ---
 
 Neutron stars and other compact objects are so dense that Newtonian gravity
@@ -48,5 +48,5 @@ $$
 
 <figure class="fig">
   <div class="fig__anim" aria-hidden="true"><canvas data-anim="relativistic-astrophysics"></canvas></div>
-  <figcaption><span class="fig__num">Figure 1.</span> Light passing a compact star. The rays follow the photon orbit equation of the Schwarzschild spacetime, $u'' + u = 3GMu^2/c^2$ with $u = 1/r$; the dashed lines are the straight paths light would take without gravity. Rays that pass close enough are bent strongly, and those inside the capture radius fall onto the star. The animation is computed live in your browser.</figcaption>
+  <figcaption><span class="fig__num">Figure 1.</span> An accretion disc around a compact object, seen almost edge-on. Gas orbits at the Keplerian rate, so the inner rings swirl fastest and are hottest; the side moving towards us looks brighter (Doppler beaming); and light from the far side of the disc is bent by gravity over the top of the dark centre, as in images of black holes. The animation is computed live in your browser.</figcaption>
 </figure>

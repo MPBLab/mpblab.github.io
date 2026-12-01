@@ -14,7 +14,7 @@ points:
   - Fractional evolution equations and higher-dimensional systems such as Davey–Stewartson
 blurb: >-
   Deriving Korteweg–de Vries, Burgers and Kadomtsev–Petviashvili type equations, and finding their soliton and shock solutions.
-anim_caption: "KdV equation: the hump 12 sech²x splits into three solitons; taller ones travel faster."
+anim_caption: "Burgers equation: a smooth wave steepens into a shock. Time runs from back to front."
 ---
 
 Many different physical systems reduce, in the right limit, to a small family
