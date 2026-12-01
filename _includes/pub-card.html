@@ -10,14 +10,13 @@
   {% assign img_alt = p.image_alt | default: "Figure from the paper" %}
 {% else %}
   {% assign topic_id = p.topic | default: "plasma-waves" %}
-  {% assign img = '/assets/img/pubs/topic-' | append: topic_id | append: '.webp' %}
-  {% if t %}{% assign img_alt = "Illustration for " | append: t.name %}{% else %}{% assign img_alt = "" %}{% endif %}
+  {% assign img = "" %}
 {% endif %}
 {% capture pubjson %}{"title":{{ p.title | jsonify }},"authors":{{ p.authors | jsonify }},"journal":{{ p.journal | jsonify }},"volume":{{ p.volume | default: "" | jsonify }},"issue":{{ p.issue | default: "" | jsonify }},"pages":{{ p.pages | default: p.article | default: "" | jsonify }},"year":{{ p.year | jsonify }},"doi":{{ p.doi | default: "" | jsonify }},"type":{{ p.type | default: "journal" | jsonify }}}{% endcapture %}
 <article class="pub-card{% if include.feature %} pub-card--feature{% endif %}{% if t %} field--{{ t.field }}{% endif %}" data-pub-item data-topic="{{ p.topic }}" data-pub='{{ pubjson | strip | escape }}'>
   <div class="pub-card__media">
     <a class="pub-card__image{% if p.image and p.image != "" %} pub-card__image--figure{% endif %}" href="{% if p.doi %}https://doi.org/{{ p.doi }}{% else %}#{% endif %}" tabindex="-1" aria-hidden="true">
-      <img src="{{ img | relative_url }}" alt="{{ img_alt }}" loading="lazy">
+      {% if img != "" %}<img src="{{ img | relative_url }}" alt="{{ img_alt }}" loading="lazy">{% else %}<canvas data-anim="{{ topic_id }}"></canvas>{% endif %}
     </a>
     {% if p.image_credit and p.image_credit != "" %}<p class="pub-card__credit">{{ p.image_credit }}</p>{% endif %}
   </div>

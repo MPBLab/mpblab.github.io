@@ -14,7 +14,7 @@ points:
   - Fractional evolution equations and higher-dimensional systems such as Davey–Stewartson
 blurb: >-
   Deriving Korteweg–de Vries, Burgers and Kadomtsev–Petviashvili type equations, and finding their soliton and shock solutions.
-anim_caption: "Burgers equation: a smooth wave (dashed) steepens into a shock."
+anim_caption: "Line solitons of the KP equation meet, merge and split in a moving web."
 ---
 
 Many different physical systems reduce, in the right limit, to a small family

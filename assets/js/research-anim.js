@@ -1,25 +1,28 @@
 /*
- * Field animations for the Research page. Each <canvas data-anim="..."> gets
- * a small live simulation of its field's mathematics:
+ * Field animations for the MPB Lab website (homepage cards, Research page, area pages).
+ * Each <canvas data-anim="..."> gets a small live simulation of its field's mathematics:
  *
- *   plasma-waves              two KdV solitons colliding (exact 2-soliton solution)
- *   evolution-equations       a sine wave steepening into a shock (viscous Burgers, finite differences)
- *   mathematical-biology      an SIR epidemic spreading through moving individuals
- *   relativistic-astrophysics test particles on precessing orbits around a compact star
- *   control-systems           trajectories driven to a stable equilibrium (damped system, Lyapunov level sets)
+ *   plasma-waves              two KdV solitons colliding and passing through each other (exact 2-soliton solution)
+ *   evolution-equations       line solitons of the KP-II equation meeting in a moving resonant web (exact tau function)
+ *   mathematical-biology      an SIR epidemic spreading person to person, with the S, I, R curves drawn live
+ *   relativistic-astrophysics orbits around a compact star tracing rosettes (general-relativistic precession)
+ *   control-systems           a controlled pendulum: trajectories flow down Lyapunov level sets to rest
  *
- * Animations run only while visible and stop for visitors who prefer reduced motion.
+ * Colours follow the site's "Bore" palette. Animations run only while visible and
+ * show a still frame for visitors who prefer reduced motion.
  */
 (function () {
   "use strict";
 
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var BG = "#1b3336";
+  var BG = "#16292b";
+  var C = { teal: "#4f8f86", tealLight: "#8cc2b6", silt: "#b08d57", sand: "#e9d9b8", foam: "#f4f6f2", deep: "#1f3d40", mid: "#2f6463" };
 
   function rgba(hex, a) {
     var n = parseInt(hex.slice(1), 16);
     return "rgba(" + (n >> 16 & 255) + "," + (n >> 8 & 255) + "," + (n & 255) + "," + a + ")";
   }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
 
   /* ---------- 1. KdV two-soliton collision ---------- */
   function plasma() {
@@ -29,195 +32,257 @@
       var m = Math.max(0, e1, e2, e3);
       return m + Math.log(Math.exp(-m) + Math.exp(e1 - m) + Math.exp(e2 - m) + Math.exp(e3 - m));
     }
-    function u(x, tt) { var h = 0.03; return 2 * (lnTau(x + h, tt) - 2 * lnTau(x, tt) + lnTau(x - h, tt)) / (h * h); }
+    function u(x, tt) { var h = 0.04; return 2 * (lnTau(x + h, tt) - 2 * lnTau(x, tt) + lnTau(x - h, tt)) / (h * h); }
+    var umax = k1 * k1 / 2;
+    function curve(c, w, h, tt, base, amp, n) {
+      c.beginPath();
+      for (var i = 0; i <= n; i++) {
+        var x = -22 + 44 * i / n, px = w * i / n, py = base - amp * u(x, tt) / umax;
+        if (i) c.lineTo(px, py); else c.moveTo(px, py);
+      }
+    }
     return {
-      step: function (dt) { t += dt * 2.2; if (t > T) t = -T; },
+      step: function (dt) { t += dt * 1.9; if (t > T) t = -T; },
       draw: function (c, w, h) {
-        var X = 22, n = 220, base = h * 0.86, amp = h * 0.62;
-        // faint history lines (earlier times), like a waterfall plot
-        for (var j = 6; j >= 0; j--) {
-          var tt = t - j * 0.9, off = j * h * 0.035;
-          c.beginPath();
-          for (var i = 0; i <= n; i++) {
-            var x = -X + 2 * X * i / n, px = w * i / n, py = base - off - amp * u(x, tt);
-            if (i) c.lineTo(px, py); else c.moveTo(px, py);
-          }
-          c.strokeStyle = j === 0 ? "#ffffff" : rgba("#a9c1ff", 0.32 - j * 0.04);
-          c.lineWidth = j === 0 ? 2.2 : 1.2;
-          c.stroke();
-          if (j === 0) {
-            c.lineTo(w, h); c.lineTo(0, h); c.closePath();
-            var g = c.createLinearGradient(0, base - amp, 0, h);
-            g.addColorStop(0, rgba("#6f8fff", 0.35)); g.addColorStop(1, rgba("#6f8fff", 0));
-            c.fillStyle = g; c.fill();
-          }
+        var n = Math.min(260, Math.round(w / 1.6)), amp = h * 0.5;
+        // earlier moments, stacked behind (a space-time "waterfall")
+        for (var j = 9; j >= 1; j--) {
+          var base = h * 0.84 - j * h * 0.045;
+          curve(c, w, h, t - j * 0.75, base, amp * 0.92, n);
+          c.strokeStyle = rgba(C.tealLight, 0.34 - j * 0.032); c.lineWidth = 1.1; c.stroke();
         }
+        var b0 = h * 0.84;
+        curve(c, w, h, t, b0, amp, n);
+        c.lineTo(w, h); c.lineTo(0, h); c.closePath();
+        var g = c.createLinearGradient(0, b0 - amp, 0, h);
+        g.addColorStop(0, rgba(C.silt, 0.55)); g.addColorStop(0.55, rgba(C.mid, 0.35)); g.addColorStop(1, rgba(C.deep, 0.1));
+        c.fillStyle = g; c.fill();
+        curve(c, w, h, t, b0, amp, n);
+        c.save(); c.shadowColor = rgba(C.sand, 0.8); c.shadowBlur = 10;
+        c.strokeStyle = C.foam; c.lineWidth = 2.2; c.stroke(); c.restore();
       }
     };
   }
 
-  /* ---------- 2. Burgers: sine wave steepening into a shock ---------- */
+  /* ---------- 2. KP-II resonant soliton web ---------- */
   function evolution() {
-    var N = 240, L = 2 * Math.PI, dx = L / N, nu = 0.012, u = new Float64Array(N), un = new Float64Array(N), time = 0;
-    function reset() { for (var i = 0; i < N; i++) u[i] = 0.35 + Math.sin(i * dx); time = 0; }
-    reset();
-    function sub(dt) {
-      for (var i = 0; i < N; i++) {
-        var im = (i - 1 + N) % N, ip = (i + 1) % N;
-        // Godunov-type upwind flux for u^2/2 plus central diffusion
-        var fR = flux(u[i], u[ip]), fL = flux(u[im], u[i]);
-        un[i] = u[i] - dt / dx * (fR - fL) + nu * dt / (dx * dx) * (u[ip] - 2 * u[i] + u[im]);
-      }
-      var tmp = u; u = un; un = tmp;
+    var ks = [-1.5, -0.7, 0.1, 0.6, 1.4], A = [[1, 1, 1, 0, 0], [0, 0, 1, 1, 1]], terms = [];
+    for (var i = 0; i < 5; i++) for (var j = i + 1; j < 5; j++) {
+      var d = A[0][i] * A[1][j] - A[0][j] * A[1][i];
+      if (d) terms.push([d * (ks[j] - ks[i]), i, j]);
     }
-    function flux(a, b) {
-      var fa = a * a / 2, fb = b * b / 2;
-      if (a <= b) { if (a > 0) return fa; if (b < 0) return fb; return 0; }
-      return Math.max(fa, fb);
+    var t = -4, img = null, buf = null, umax = 0.9;
+    var stops = [[0, [0x16, 0x29, 0x2b]], [0.18, [0x1f, 0x3d, 0x40]], [0.42, [0x2f, 0x64, 0x63]], [0.62, [0x4f, 0x8f, 0x86]], [0.8, [0xb0, 0x8d, 0x57]], [0.92, [0xe9, 0xd9, 0xb8]], [1, [0xf6, 0xf7, 0xf2]]];
+    function cmap(v) {
+      v = Math.max(0, Math.min(1, v));
+      for (var s = 1; s < stops.length; s++) if (v <= stops[s][0]) {
+        var a = stops[s - 1], b = stops[s], f = (v - a[0]) / (b[0] - a[0]);
+        return [a[1][0] + (b[1][0] - a[1][0]) * f, a[1][1] + (b[1][1] - a[1][1]) * f, a[1][2] + (b[1][2] - a[1][2]) * f];
+      }
+      return stops[stops.length - 1][1];
+    }
+    function lnTau(x, y, tt) {
+      var th = [], m = -1e9, s = 0, q;
+      for (var i = 0; i < 5; i++) th.push(ks[i] * x + ks[i] * ks[i] * y - ks[i] * ks[i] * ks[i] * tt);
+      for (q = 0; q < terms.length; q++) m = Math.max(m, th[terms[q][1]] + th[terms[q][2]]);
+      for (q = 0; q < terms.length; q++) s += terms[q][0] * Math.exp(th[terms[q][1]] + th[terms[q][2]] - m);
+      return m + Math.log(s);
     }
     return {
-      step: function (dt) {
-        var steps = Math.max(1, Math.round(dt / 0.004));
-        for (var s = 0; s < steps; s++) sub(0.004);
-        time += dt; if (time > 7) reset();
-      },
+      step: function (dt) { t += dt * 0.55; if (t > 4) t = -4; },
       draw: function (c, w, h) {
-        var mid = h * 0.56, amp = h * 0.32;
-        c.strokeStyle = rgba("#a9c1ff", 0.18); c.lineWidth = 1;
-        c.beginPath(); c.moveTo(0, mid); c.lineTo(w, mid); c.stroke();
-        // initial profile for comparison
-        c.beginPath();
-        for (var i = 0; i <= N; i++) { var px = w * i / N, py = mid - amp * (0.35 + Math.sin(i * dx) - 0.35); if (i) c.lineTo(px, py); else c.moveTo(px, py); }
-        c.setLineDash([4, 5]); c.strokeStyle = rgba("#a9c1ff", 0.35); c.stroke(); c.setLineDash([]);
-        c.beginPath();
-        for (var k = 0; k <= N; k++) { var px2 = w * k / N, py2 = mid - amp * (u[k % N] - 0.35); if (k) c.lineTo(px2, py2); else c.moveTo(px2, py2); }
-        c.strokeStyle = "#ffffff"; c.lineWidth = 2.4; c.stroke();
-        c.fillStyle = rgba("#a9c1ff", 0.75); c.font = "italic 13px 'TeX Gyre Pagella', serif";
-        c.fillText("t = " + time.toFixed(1), 12, h - 12);
+        var gw = Math.max(80, Math.round(w / 2.5)), gh = Math.max(50, Math.round(gw * h / w));
+        if (!buf || buf.width !== gw || buf.height !== gh) {
+          buf = document.createElement("canvas"); buf.width = gw; buf.height = gh;
+          img = buf.getContext("2d").createImageData(gw, gh);
+        }
+        var X = 20, Y = X * gh / gw, hx = 0.08, data = img.data;
+        for (var py = 0; py < gh; py++) {
+          var y = Y - 2 * Y * py / (gh - 1);
+          for (var px = 0; px < gw; px++) {
+            var x = -X + 2 * X * px / (gw - 1);
+            var u = 2 * (lnTau(x + hx, y, t) - 2 * lnTau(x, y, t) + lnTau(x - hx, y, t)) / (hx * hx);
+            var col = cmap(Math.pow(Math.max(0, u) / umax, 0.75)), o = 4 * (py * gw + px);
+            data[o] = col[0]; data[o + 1] = col[1]; data[o + 2] = col[2]; data[o + 3] = 255;
+          }
+        }
+        buf.getContext("2d").putImageData(img, 0, 0);
+        c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
+        c.drawImage(buf, 0, 0, w, h);
       }
     };
   }
 
-  /* ---------- 3. SIR epidemic among moving individuals ---------- */
+  /* ---------- 3. SIR epidemic, person to person, with live curves ---------- */
   function biology() {
-    var P = [], n = 120, w0 = 1, h0 = 1, clock = 0;
+    var N = 160, P = [], hist = [], time = 0, rest = 0, beta = 1.45, radius = 0.045, recoverAfter = 3.6;
     function reset() {
-      P = [];
-      for (var i = 0; i < n; i++) {
-        var a = Math.random() * 6.283;
-        P.push({ x: Math.random(), y: Math.random(), vx: Math.cos(a) * 0.06, vy: Math.sin(a) * 0.06, s: i < 2 ? 1 : 0, t: 0 });
+      P = []; hist = []; time = 0; rest = 0;
+      for (var i = 0; i < N; i++) {
+        var a = rnd(0, 6.283);
+        P.push({ x: rnd(0.03, 0.97), y: rnd(0.04, 0.96), vx: Math.cos(a) * rnd(0.03, 0.08), vy: Math.sin(a) * rnd(0.03, 0.08), s: 0, age: 0 });
       }
-      clock = 0;
+      P[0].s = 1; P[0].x = 0.12; P[0].y = 0.5;
     }
     reset();
     return {
       step: function (dt) {
-        clock += dt;
-        var r = 0.035, infected = 0;
-        for (var i = 0; i < n; i++) {
-          var p = P[i];
-          p.x += p.vx * dt; p.y += p.vy * dt * w0 / h0;
-          if (p.x < 0 || p.x > 1) { p.vx *= -1; p.x = Math.min(1, Math.max(0, p.x)); }
-          if (p.y < 0 || p.y > 1) { p.vy *= -1; p.y = Math.min(1, Math.max(0, p.y)); }
-          if (p.s === 1) { p.t += dt; infected++; if (p.t > 4.5) p.s = 2; }
-        }
-        for (var a = 0; a < n; a++) if (P[a].s === 1) for (var b = 0; b < n; b++) if (P[b].s === 0) {
-          var dxx = P[a].x - P[b].x, dyy = (P[a].y - P[b].y) * h0 / w0;
-          if (dxx * dxx + dyy * dyy < r * r && Math.random() < dt * 4) { P[b].s = 1; P[b].t = 0; }
-        }
-        if ((infected === 0 && clock > 3) || clock > 30) reset();
+        time += dt;
+        var I = 0, R = 0;
+        P.forEach(function (p) {
+          p.x += p.vx * dt; p.y += p.vy * dt;
+          if (p.x < 0.02 || p.x > 0.98) p.vx *= -1;
+          if (p.y < 0.03 || p.y > 0.97) p.vy *= -1;
+          if (p.s === 1) { p.age += dt; if (p.age > recoverAfter) p.s = 2; }
+        });
+        P.forEach(function (p) {
+          if (p.s !== 1) return;
+          P.forEach(function (q) {
+            if (q.s !== 0) return;
+            var dx = q.x - p.x, dy = (q.y - p.y) * 0.62;
+            if (dx * dx + dy * dy < radius * radius && Math.random() < beta * dt) { q.s = 1; q.age = 0; }
+          });
+        });
+        P.forEach(function (p) { if (p.s === 1) I++; else if (p.s === 2) R++; });
+        if (hist.length === 0 || time - hist[hist.length - 1][0] > 0.12) hist.push([time, (N - I - R) / N, I / N, R / N]);
+        if (I === 0) { rest += dt; if (rest > 2.5) reset(); }
       },
       draw: function (c, w, h) {
-        w0 = w; h0 = h;
-        var col = ["rgba(220,228,245,0.75)", "#7fd4b1", "rgba(130,150,200,0.45)"], S = 0, I = 0, R = 0;
-        for (var i = 0; i < n; i++) {
-          var p = P[i];
-          if (p.s === 1) { c.beginPath(); c.arc(p.x * w, p.y * h, 9, 0, 6.283); c.fillStyle = rgba("#7fd4b1", 0.15); c.fill(); }
-          c.beginPath(); c.arc(p.x * w, p.y * h, 3.2, 0, 6.283); c.fillStyle = col[p.s]; c.fill();
-          if (p.s === 0) S++; else if (p.s === 1) I++; else R++;
-        }
-        c.font = "13px 'TeX Gyre Pagella', serif";
-        var labels = [["S", S, col[0]], ["I", I, "#7fd4b1"], ["R", R, "rgba(160,178,225,0.9)"]];
-        for (var k = 0; k < 3; k++) { c.fillStyle = labels[k][2]; c.fillText(labels[k][0] + " " + labels[k][1], 12 + k * 58, h - 12); }
+        var top = h * 0.72, pad = 10;
+        P.forEach(function (p) {
+          var x = pad + p.x * (w - 2 * pad), y = 6 + p.y * (top - 14);
+          if (p.s === 1) {
+            c.beginPath(); c.arc(x, y, 7, 0, 6.283); c.fillStyle = rgba(C.silt, 0.18); c.fill();
+            c.save(); c.shadowColor = C.sand; c.shadowBlur = 8;
+            c.beginPath(); c.arc(x, y, 3.4, 0, 6.283); c.fillStyle = C.sand; c.fill(); c.restore();
+          } else {
+            c.beginPath(); c.arc(x, y, 2.6, 0, 6.283);
+            c.fillStyle = p.s === 0 ? C.tealLight : rgba(C.teal, 0.45); c.fill();
+          }
+        });
+        // live S, I, R curves along the bottom
+        var y0 = h - 6, hh = h - top - 12, T = Math.max(22, time);
+        c.strokeStyle = rgba(C.foam, 0.12); c.lineWidth = 1;
+        c.beginPath(); c.moveTo(pad, top + 4); c.lineTo(w - pad, top + 4); c.stroke();
+        [[1, C.tealLight, 1.5], [3, rgba(C.teal, 0.8), 1.5], [2, C.sand, 2.4]].forEach(function (spec) {
+          if (hist.length < 2) return;
+          c.beginPath();
+          hist.forEach(function (r, i) {
+            var x = pad + (w - 2 * pad) * r[0] / T, y = y0 - hh * r[spec[0]];
+            if (i) c.lineTo(x, y); else c.moveTo(x, y);
+          });
+          c.strokeStyle = spec[1]; c.lineWidth = spec[2]; c.stroke();
+        });
       }
     };
   }
 
-  /* ---------- 4. Orbits around a compact star (relativistic precession) ---------- */
+  /* ---------- 4. Precessing orbits around a compact star ---------- */
   function astro() {
-    var bodies = [
-      { p: 0.42, e: 0.55, d: 0.16, phi: 0, sp: 1.0, tr: [] },
-      { p: 0.62, e: 0.35, d: 0.08, phi: 2, sp: 0.6, tr: [] },
-      { p: 0.3, e: 0.2, d: 0.25, phi: 4, sp: 1.6, tr: [] }
-    ];
+    // Newtonian gravity plus the general-relativistic 1/r^4 term (Schwarzschild), in units where GM = 1.
+    var eps = 0.035, O = [], time = 0;
+    function make(r0, ecc, phase, col) {
+      var vt = Math.sqrt((1 + ecc) / r0);
+      return { x: r0 * Math.cos(phase), y: r0 * Math.sin(phase), vx: -vt * Math.sin(phase), vy: vt * Math.cos(phase), col: col, pts: [] };
+    }
+    function reset() {
+      O = [make(0.95, 0.6, 0.2, C.sand), make(1.35, 0.42, 2.4, C.tealLight), make(1.1, 0.5, 4.3, C.foam)];
+      time = 0;
+    }
+    reset();
+    function acc(o) {
+      var r2 = o.x * o.x + o.y * o.y, r = Math.sqrt(r2), L = o.x * o.vy - o.y * o.vx;
+      var f = -(1 / r2) * (1 + 3 * eps * L * L / r2) / r;
+      return [f * o.x, f * o.y];
+    }
     return {
       step: function (dt) {
-        bodies.forEach(function (b) {
-          var r = b.p / (1 + b.e * Math.cos((1 - b.d) * b.phi));
-          b.phi += dt * b.sp * 0.9 / (r * r) * 0.12;
-          b.tr.push(b.phi); if (b.tr.length > 260) b.tr.shift();
+        time += dt;
+        var sub = 24, hstep = dt * 0.9 / sub;
+        O.forEach(function (o) {
+          for (var s = 0; s < sub; s++) {               // velocity Verlet
+            var a = acc(o);
+            o.vx += 0.5 * hstep * a[0]; o.vy += 0.5 * hstep * a[1];
+            o.x += hstep * o.vx; o.y += hstep * o.vy;
+            a = acc(o);
+            o.vx += 0.5 * hstep * a[0]; o.vy += 0.5 * hstep * a[1];
+          }
+          o.pts.push([o.x, o.y]); if (o.pts.length > 900) o.pts.shift();
         });
+        if (time > 70) reset();
       },
       draw: function (c, w, h) {
-        var cx = w / 2, cy = h / 2, S = Math.min(w, h) * 0.62;
-        // curved-space grid: rings drawn closer together near the star
-        for (var k = 1; k <= 9; k++) {
-          var rr = S * (0.08 + 0.1 * k - 0.05 / k);
-          c.beginPath(); c.ellipse(cx, cy, rr, rr * 0.55, 0, 0, 6.283);
-          c.strokeStyle = rgba("#a9c1ff", 0.09 + 0.02 * (9 - k) / 9); c.lineWidth = 1; c.stroke();
-        }
-        var g = c.createRadialGradient(cx, cy, 0, cx, cy, S * 0.16);
-        g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.35, "rgba(190,210,255,0.9)"); g.addColorStop(1, "rgba(90,120,255,0)");
-        c.fillStyle = g; c.beginPath(); c.arc(cx, cy, S * 0.16, 0, 6.283); c.fill();
-        bodies.forEach(function (b) {
-          function pos(phi) { var r = b.p / (1 + b.e * Math.cos((1 - b.d) * phi)); return [cx + S * r * Math.cos(phi), cy + S * 0.55 * r * Math.sin(phi)]; }
-          for (var i = 1; i < b.tr.length; i++) {
-            var a1 = pos(b.tr[i - 1]), a2 = pos(b.tr[i]);
-            c.beginPath(); c.moveTo(a1[0], a1[1]); c.lineTo(a2[0], a2[1]);
-            c.strokeStyle = rgba("#a9c1ff", 0.7 * i / b.tr.length); c.lineWidth = 1.6; c.stroke();
+        var cx = w / 2, cy = h / 2, S = Math.min(w / 6.4, h / 4.6);
+        O.forEach(function (o) {
+          var n = o.pts.length;
+          for (var i = 1; i < n; i++) {
+            c.beginPath();
+            c.moveTo(cx + S * o.pts[i - 1][0], cy - S * o.pts[i - 1][1]); c.lineTo(cx + S * o.pts[i][0], cy - S * o.pts[i][1]);
+            c.strokeStyle = rgba(o.col, 0.05 + 0.75 * Math.pow(i / n, 2)); c.lineWidth = 1.3; c.stroke();
           }
-          var q = pos(b.phi); c.beginPath(); c.arc(q[0], q[1], 3.4, 0, 6.283); c.fillStyle = "#ffffff"; c.fill();
+        });
+        var g = c.createRadialGradient(cx, cy, 0, cx, cy, S * 0.55);
+        g.addColorStop(0, rgba(C.foam, 1)); g.addColorStop(0.28, rgba(C.sand, 0.95)); g.addColorStop(0.5, rgba(C.silt, 0.5)); g.addColorStop(1, rgba(C.silt, 0));
+        c.fillStyle = g; c.beginPath(); c.arc(cx, cy, S * 0.55, 0, 6.283); c.fill();
+        O.forEach(function (o) {
+          c.save(); c.shadowColor = o.col; c.shadowBlur = 8;
+          c.beginPath(); c.arc(cx + S * o.x, cy - S * o.y, 3.2, 0, 6.283); c.fillStyle = C.foam; c.fill(); c.restore();
         });
       }
     };
   }
 
-  /* ---------- 5. Trajectories driven to a stable equilibrium ---------- */
+  /* ---------- 5. Controlled pendulum over Lyapunov level sets ---------- */
   function control() {
-    var Tr = [], zeta = 0.14;
-    function spawn() {
-      var a = Math.random() * 6.283, r = 0.8 + Math.random() * 0.2;
-      return { x: r * Math.cos(a) * 1.6, y: r * Math.sin(a), pts: [], age: 0 };
+    var k = 0.55, P = [], bg = null, bw = 0, bh = 0;
+    var XR = 2 * Math.PI, YR = 3.6;
+    function f(x, y) { return [y, -Math.sin(x) - k * y]; }
+    function spawn() { return { x: rnd(-XR, XR), y: rnd(-YR, YR), pts: [], age: 0 }; }
+    for (var i = 0; i < 46; i++) { var p = spawn(); p.age = rnd(0, 6); P.push(p); }
+    function backdrop(w, h) {
+      bg = document.createElement("canvas"); bg.width = w; bg.height = h; bw = w; bh = h;
+      var g = bg.getContext("2d"), img = g.createImageData(w, h), d = img.data;
+      for (var py = 0; py < h; py++) for (var px = 0; px < w; px++) {
+        var x = -XR + 2 * XR * px / w, y = YR - 2 * YR * py / h;
+        var V = 1 - Math.cos(x) + 0.5 * y * y, band = Math.floor(V * 3), fr = V * 3 - band;
+        var lv = Math.max(0, 1 - V / 7) * (0.86 + 0.14 * (1 - fr)), o = 4 * (py * w + px);
+        d[o] = 0x16 + (0x2f - 0x16) * lv;
+        d[o + 1] = 0x29 + (0x64 - 0x29) * lv;
+        d[o + 2] = 0x2b + (0x63 - 0x2b) * lv;
+        d[o + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
     }
-    for (var i = 0; i < 7; i++) { var s = spawn(); var pre = Math.random() * 9; for (var q = 0; q < pre * 30; q++) { var hh = 0.03 * 0.9, ddx = s.y, ddy = -s.x - 2 * zeta * s.y; s.x += hh * ddx; s.y += hh * ddy; } Tr.push(s); }
     return {
       step: function (dt) {
-        Tr.forEach(function (p, i) {
-          for (var k = 0; k < 4; k++) {
-            var h = dt / 4 * 0.9, dx = p.y, dy = -p.x - 2 * zeta * p.y;
-            p.x += h * dx; p.y += h * dy;
-          }
-          p.pts.push([p.x, p.y]); if (p.pts.length > 220) p.pts.shift();
+        P.forEach(function (p, i) {
+          var sub = 4, hs = dt * 1.6 / sub;
+          for (var s = 0; s < sub; s++) { var v = f(p.x, p.y); p.x += v[0] * hs; p.y += v[1] * hs; }
+          if (p.x > Math.PI * 2.02) p.x -= 2 * Math.PI * 2; if (p.x < -Math.PI * 2.02) p.x += 2 * Math.PI * 2;
+          p.pts.push([p.x, p.y]); if (p.pts.length > 60) p.pts.shift();
           p.age += dt;
-          if (p.x * p.x + p.y * p.y < 0.006 || p.age > 16) Tr[i] = spawn();
+          if (p.age > 9 || (Math.abs(p.y) < 0.03 && p.age > 3)) P[i] = spawn();
         });
       },
       draw: function (c, w, h) {
-        var cx = w / 2, cy = h / 2, S = Math.min(w / 3.6, h / 2.4);
-        for (var k = 1; k <= 5; k++) {
-          c.beginPath(); c.ellipse(cx, cy, S * 0.33 * k, S * 0.24 * k, -0.35, 0, 6.283);
-          c.strokeStyle = rgba("#67e8f9", 0.07 + 0.02 * (5 - k)); c.lineWidth = 1; c.stroke();
-        }
-        c.strokeStyle = rgba("#a9c1ff", 0.16);
-        c.beginPath(); c.moveTo(0, cy); c.lineTo(w, cy); c.moveTo(cx, 0); c.lineTo(cx, h); c.stroke();
-        Tr.forEach(function (p) {
-          for (var i = 1; i < p.pts.length; i++) {
-            c.beginPath(); c.moveTo(cx + S * p.pts[i - 1][0], cy - S * p.pts[i - 1][1]); c.lineTo(cx + S * p.pts[i][0], cy - S * p.pts[i][1]);
-            c.strokeStyle = rgba("#67e8f9", 0.8 * i / p.pts.length); c.lineWidth = 1.7; c.stroke();
+        var W = Math.max(60, Math.round(w / 2)), H = Math.max(40, Math.round(h / 2));
+        if (!bg || bw !== W || bh !== H) backdrop(W, H);
+        c.imageSmoothingEnabled = true; c.drawImage(bg, 0, 0, w, h);
+        function sx(x) { return (x + XR) / (2 * XR) * w; }
+        function sy(y) { return (YR - y) / (2 * YR) * h; }
+        P.forEach(function (p) {
+          var n = p.pts.length;
+          for (var i = 1; i < n; i++) {
+            if (Math.abs(p.pts[i][0] - p.pts[i - 1][0]) > 1) continue;
+            c.beginPath(); c.moveTo(sx(p.pts[i - 1][0]), sy(p.pts[i - 1][1])); c.lineTo(sx(p.pts[i][0]), sy(p.pts[i][1]));
+            c.strokeStyle = rgba(C.sand, 0.06 + 0.7 * i / n); c.lineWidth = 1.5; c.stroke();
           }
-          c.beginPath(); c.arc(cx + S * p.x, cy - S * p.y, 3, 0, 6.283); c.fillStyle = "#ffffff"; c.fill();
+          c.beginPath(); c.arc(sx(p.x), sy(p.y), 2.2, 0, 6.283); c.fillStyle = C.foam; c.fill();
         });
-        c.beginPath(); c.arc(cx, cy, 4.5, 0, 6.283); c.fillStyle = "#67e8f9"; c.fill();
+        [-2 * Math.PI, 0, 2 * Math.PI].forEach(function (x0) {
+          c.beginPath(); c.arc(sx(x0), sy(0), 6, 0, 6.283); c.fillStyle = C.silt; c.fill();
+          c.lineWidth = 2; c.strokeStyle = C.foam; c.stroke();
+        });
       }
     };
   }
@@ -247,7 +312,7 @@
   }
   scenes.forEach(function (s) {
     size(s);
-    if (reduce) for (var i = 0; i < 120; i++) s.sim.step(1 / 30);   // show a representative still frame
+    if (reduce) for (var i = 0; i < 150; i++) s.sim.step(1 / 30);   // a representative still frame
     paint(s);
   });
 
