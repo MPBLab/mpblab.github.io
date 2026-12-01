@@ -14,7 +14,6 @@ points:
   - Fractional evolution equations and higher-dimensional systems such as Davey–Stewartson
 blurb: >-
   Deriving Korteweg–de Vries, Burgers and Kadomtsev–Petviashvili type equations, and finding their soliton and shock solutions.
-anim_caption: "3D plot of the travelling Jacobi elliptic wave u(x, t) as the modulus m goes from 0 (cosine wave) to 1 (solitary waves)."
 ---
 
 Many different physical systems reduce, in the right limit, to a small family

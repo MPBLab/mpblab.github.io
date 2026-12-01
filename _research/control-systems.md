@@ -13,7 +13,6 @@ points:
   - Secured state estimation and tracking control under deception attacks
 blurb: >-
   Keeping nonlinear and fractional-order systems stable using Lyapunov theory and neural networks.
-anim_caption: "A deep neural network: signals flow from the inputs through hidden layers to the outputs."
 ---
 
 Many engineered and natural systems are nonlinear and have memory. Keeping
@@ -45,5 +44,4 @@ Finding such a $$V$$ is hard for complex systems; neural networks can learn it.
 
 <figure class="fig">
   <div class="fig__anim" aria-hidden="true"><canvas data-anim="control-systems"></canvas></div>
-  <figcaption><span class="fig__num">Figure 1.</span> A deep neural network of the kind the lab uses as a controller. Each pulse is a signal passing along a connection; its strength is the connection weight times the signal, and each neuron lights up when the signal reaches it. In the lab's work such networks learn control laws and Lyapunov functions that prove the controlled system is stable. The animation is computed live in your browser.</figcaption>
 </figure>
