@@ -14,8 +14,8 @@ permalink: /research/
   <article class="field-tile field--{{ a.field }}" id="{{ a.slug }}">
     <a class="field-tile__stage" href="{{ a.url | relative_url }}" tabindex="-1" aria-hidden="true">
       <canvas data-anim="{{ a.slug }}"></canvas>
-      {% if a.anim_caption %}<span class="field-tile__caption">{{ a.anim_caption }}</span>{% endif %}
     </a>
+    {% if a.anim_caption %}<p class="field-tile__caption">{{ a.anim_caption }}</p>{% endif %}
     <div class="field-tile__body">
       <h2 class="field-tile__title"><a href="{{ a.url | relative_url }}">{{ a.title }}</a></h2>
       <p class="field-tile__text">{{ a.blurb | default: a.summary }}</p>
