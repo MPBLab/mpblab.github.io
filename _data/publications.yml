@@ -29,6 +29,16 @@
 
 # ---------- 2026 (checked against Crossref and OpenAlex) ----------
 
+- title: "Dynamical analysis and exact solutions of generalised Zakharov–Kuznetsov equation with composite nonlinearity"
+  authors: "Abdur Rahman, Md. Golam Hafez, Md. Jahidul Islam"
+  journal: "Computational Methods for Differential Equations"
+  year: 2026
+  date: "2026-12-03"
+  doi: "10.22034/cmde.2025.68401.3312"
+  url: "https://cmde.tabrizu.ac.ir/article_21446.html"
+  type: "journal"
+  topic: "evolution-equations"
+
 - title: "Cylindrical and spherical propagation of ion-acoustic overtaking multi-wave structures in the upper ionosphere of Venus"
   authors: "Md. Aminul Islam, Tokey Sifullah Tanjil, Md. Golam Hafez"
   journal: "Advances in Space Research"
