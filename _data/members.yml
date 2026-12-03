@@ -237,6 +237,22 @@
   photo: ""
   intro: ""
 
+- id: abdur-rahman
+  name: "Abdur Rahman"
+  short: "A. Rahman"
+  aliases: ["Abdur Rahman", "A. Rahman"]
+  group: members
+  status: "msc"
+  position: ""
+  degree: ""
+  year: ""
+  department: ""
+  affiliation: "CUET"
+  photo: "abdur-rahman.jpg"
+  intro: ""
+  links:
+    researchgate: "https://www.researchgate.net/profile/Abdur-Rahman-166"
+
 - id: parvin-akter
   name: "Parvin Akter"
   short: "P. Akter"
