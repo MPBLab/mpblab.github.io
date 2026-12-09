@@ -8,9 +8,18 @@
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": {{ site.short_name | jsonify }},
+  "alternateName": [{{ site.title | jsonify }}, "MPBLab", "Mathematical Physics and Biology Research Lab", "MPB Lab CUET"],
+  "url": {{ site.url | append: site.baseurl | append: "/" | jsonify }}
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
   "@type": "ResearchOrganization",
   "name": {{ site.title | jsonify }},
-  "alternateName": {{ site.short_name | jsonify }},
+  "alternateName": [{{ site.short_name | jsonify }}, "MPBLab", "MPB Research Lab", "Mathematical Physics and Biology Research Lab", "Mathematical Physics & Biology Lab", "গাণিতিক পদার্থবিজ্ঞান ও জীববিজ্ঞান গবেষণাগার"],
   "url": {{ site.url | append: site.baseurl | append: "/" | jsonify }},
   "logo": {{ site.logo | absolute_url | jsonify }},
   "description": {{ site.description | strip_newlines | strip | jsonify }},
@@ -27,7 +36,7 @@
     "alternateName": "CUET"
   },
   "founder": { "@type": "Person", "name": {{ leader.name | jsonify }}, "url": {{ site.leader_page | absolute_url | jsonify }} },
-  "knowsAbout": ["Nonlinear waves in plasmas", "Solitary waves", "Shock waves", "Korteweg-de Vries equation", "Burgers equation", "Kadomtsev-Petviashvili equation", "Mathematical biology"],
+  "knowsAbout": ["Mathematical physics", "Mathematical biology", "Plasma physics", "Nonlinear waves in plasmas", "Solitons", "Solitary waves", "Shock waves", "Nonlinear evolution equations", "Korteweg-de Vries equation", "Burgers equation", "Kadomtsev-Petviashvili equation", "Zakharov-Kuznetsov equation", "Epidemic models", "Relativistic astrophysics", "Control and machine learning"],
   "sameAs": [{{ same_as }}]
 }
 </script>

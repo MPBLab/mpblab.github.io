@@ -3,8 +3,9 @@ layout: page
 title: About the lab
 description: "About the Mathematical Physics & Biology Research Lab (MPB Lab), Department of Mathematics, CUET, Bangladesh, led by Prof. Dr. Md. Golam Hafez."
 lede: >-
-  The Mathematical Physics & Biology Research Lab (MPB Lab) is a research group
-  in the Department of Mathematics at CUET, led by Prof. Dr. Md. Golam Hafez.
+  The Mathematical Physics & Biology Research Lab (MPB Lab) is a mathematical
+  physics and mathematical biology research group in the Department of
+  Mathematics at CUET, Chattogram, Bangladesh, led by Prof. Dr. Md. Golam Hafez.
 permalink: /about/
 ---
 <figure class="about-logo">
