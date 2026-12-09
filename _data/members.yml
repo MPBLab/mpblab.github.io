@@ -68,6 +68,9 @@
   affiliation: "CUET"
   photo: "tokey-sifullah-tanjil.jpg"
   intro: ""
+  links:
+    orcid: "https://orcid.org/0009-0008-6421-7897"
+    website: "https://tokeyst.github.io"
 
 - id: shahrina-akter
   name: "Shahrina Akter"

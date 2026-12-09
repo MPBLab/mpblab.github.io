@@ -36,6 +36,11 @@
     "alternateName": "CUET"
   },
   "founder": { "@type": "Person", "name": {{ leader.name | jsonify }}, "url": {{ site.leader_page | absolute_url | jsonify }} },
+  "member": [
+    { "@type": "Person", "name": {{ leader.name | jsonify }}, "jobTitle": "Lab leader", "url": {{ site.leader_page | absolute_url | jsonify }} },
+    { "@type": "Person", "name": "Tokey Sifullah Tanjil", "jobTitle": "Research Assistant", "url": {{ '/members/#tokey-sifullah-tanjil' | absolute_url | jsonify }},
+      "sameAs": ["https://tokeyst.github.io", "https://orcid.org/0009-0008-6421-7897"] }
+  ],
   "knowsAbout": ["Mathematical physics", "Mathematical biology", "Plasma physics", "Nonlinear waves in plasmas", "Solitons", "Solitary waves", "Shock waves", "Nonlinear evolution equations", "Korteweg-de Vries equation", "Burgers equation", "Kadomtsev-Petviashvili equation", "Zakharov-Kuznetsov equation", "Epidemic models", "Relativistic astrophysics", "Control and machine learning"],
   "sameAs": [{{ same_as }}]
 }
